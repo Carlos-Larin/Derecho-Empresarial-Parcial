@@ -1,0 +1,3567 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HotelBot 3D — Simulador Interactivo | UGB</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-panel: rgba(15, 23, 42, 0.94);
+      --bg-card: rgba(30, 41, 59, 0.86);
+      --bg-card-hover: rgba(51, 65, 85, 0.9);
+      --border: rgba(148, 163, 184, 0.22);
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent: #f97316;
+      --accent-hover: #ea580c;
+      --blue: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --radius: 12px;
+      --shadow: 0 12px 32px rgba(2, 6, 23, 0.35);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #e2e8f0;
+      color: var(--text-main);
+      user-select: none;
+    }
+
+    /* Contenedor del visor 3D */
+    #viewport {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+
+    /* Capa de etiquetas 3D -> 2D */
+    #labels-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 10;
+    }
+
+    .pin-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.92);
+      color: #ffffff;
+      border: 2px solid #f97316;
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      pointer-events: auto;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+      transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .pin-label:hover {
+      transform: translate(-50%, -50%) scale(1.18);
+      background: #f97316;
+      border-color: #ffffff;
+    }
+
+    .pin-label.active {
+      background: #38bdf8;
+      border-color: #ffffff;
+      color: #0f172a;
+      transform: translate(-50%, -50%) scale(1.25);
+      z-index: 20;
+    }
+
+    /* Barra superior de telemetría */
+    #telemetry-bar {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      right: 368px;
+      z-index: 25;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      box-shadow: var(--shadow);
+      transition: right 0.28s ease;
+    }
+
+    body.panel-hidden #telemetry-bar {
+      right: 68px;
+    }
+
+    .brand-chip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-right: 10px;
+      border-right: 1px solid var(--border);
+    }
+
+    .brand-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-weight: 800;
+      font-size: 14px;
+      letter-spacing: 0.03em;
+      color: #fff;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .telemetry-items {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      flex: 1;
+    }
+
+    .t-item {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 78px;
+    }
+
+    .t-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .t-value {
+      font-size: 13px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+
+    .legal-pill {
+      margin-left: auto;
+      font-size: 11px;
+      font-weight: 600;
+      color: #bae6fd;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 5px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    /* Botón flotante para ocultar/mostrar panel */
+    #toggle-panel-btn {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      z-index: 35;
+      height: 44px;
+      padding: 0 14px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.92);
+      color: #f8fafc;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: var(--shadow);
+      transition: background 0.2s ease, transform 0.15s ease;
+    }
+
+    #toggle-panel-btn:hover {
+      background: #1e293b;
+    }
+
+    /* Panel lateral derecho */
+    #side-panel {
+      position: fixed;
+      top: 68px;
+      right: 14px;
+      bottom: 14px;
+      width: 340px;
+      z-index: 30;
+      background: var(--bg-panel);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: transform 0.28s ease, opacity 0.25s ease;
+    }
+
+    body.panel-hidden #side-panel {
+      transform: translateX(370px);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* Pestañas del panel */
+    .panel-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      padding: 8px;
+      background: rgba(2, 6, 23, 0.45);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tab-btn {
+      padding: 8px 6px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .tab-btn:hover {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .tab-btn.active {
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 4px 12px rgba(249, 115, 22, 0.35);
+    }
+
+    .panel-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .panel-content::-webkit-scrollbar {
+      width: 6px;
+    }
+    .panel-content::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 999px;
+    }
+
+    .tab-section {
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .tab-section.active {
+      display: flex;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .card-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(51, 65, 85, 0.75);
+      color: #f8fafc;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: all 0.16s ease;
+    }
+
+    .btn:hover {
+      background: rgba(71, 85, 105, 0.95);
+      transform: translateY(-1px);
+    }
+
+    .btn:active {
+      transform: translateY(0);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #f97316, #ea580c);
+      border-color: rgba(255, 255, 255, 0.18);
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #fb923c, #ea580c);
+    }
+
+    .btn-blue {
+      background: linear-gradient(135deg, #0284c7, #0369a1);
+      border-color: rgba(56, 189, 248, 0.4);
+    }
+
+    .btn-amber {
+      background: linear-gradient(135deg, #d97706, #b45309);
+      border-color: rgba(251, 191, 36, 0.4);
+    }
+
+    .btn-danger {
+      background: linear-gradient(135deg, #dc2626, #991b1b);
+      border-color: rgba(248, 113, 113, 0.5);
+      color: #fff;
+      font-weight: 700;
+      box-shadow: 0 4px 14px rgba(220, 38, 38, 0.35);
+    }
+
+    .btn-danger.active-estop {
+      animation: pulseRed 1s infinite;
+    }
+
+    @keyframes pulseRed {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.75); }
+      50% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+    }
+
+    .btn-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .btn-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .btn-sm {
+      padding: 8px 6px;
+      font-size: 11.5px;
+    }
+
+    /* Slider y Switches */
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 4px 0;
+    }
+
+    .switch {
+      position: relative;
+      width: 42px;
+      height: 22px;
+      flex-shrink: 0;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .switch-slider {
+      position: absolute;
+      inset: 0;
+      background: #475569;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.2s ease;
+    }
+
+    .switch-slider::before {
+      content: "";
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      left: 3px;
+      top: 3px;
+      background: #fff;
+      border-radius: 50%;
+      transition: transform 0.2s ease;
+    }
+
+    .switch input:checked + .switch-slider {
+      background: var(--accent);
+    }
+
+    .switch input:checked + .switch-slider::before {
+      transform: translateX(20px);
+    }
+
+    /* Lista de 12 piezas */
+    .parts-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .part-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-align: left;
+      color: var(--text-main);
+      font-family: inherit;
+    }
+
+    .part-item:hover {
+      background: var(--bg-card-hover);
+      border-color: rgba(249, 115, 22, 0.45);
+    }
+
+    .part-item.active {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: var(--blue);
+    }
+
+    .part-num {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .part-item.active .part-num {
+      background: var(--blue);
+      color: #0f172a;
+    }
+
+    .part-name {
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.25;
+    }
+
+    /* Tarjeta inferior de detalle de pieza */
+    #inspector-card {
+      position: fixed;
+      left: 14px;
+      bottom: 14px;
+      max-width: 470px;
+      width: calc(100% - 384px);
+      z-index: 25;
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      border-radius: 14px;
+      padding: 14px 16px;
+      box-shadow: var(--shadow);
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      transition: width 0.28s ease;
+    }
+
+    body.panel-hidden #inspector-card {
+      width: calc(100% - 28px);
+    }
+
+    #inspector-card.visible {
+      display: flex;
+    }
+
+    .insp-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .insp-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .insp-badge {
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--blue);
+      color: #0f172a;
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .insp-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .insp-close {
+      background: rgba(148, 163, 184, 0.16);
+      border: none;
+      color: #cbd5e1;
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .insp-close:hover {
+      background: rgba(239, 68, 68, 0.35);
+      color: #fff;
+    }
+
+    .insp-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 5px;
+      font-size: 12px;
+      line-height: 1.4;
+      color: #e2e8f0;
+    }
+
+    .insp-grid strong {
+      color: #93c5fd;
+    }
+
+    /* Ayuda rápida en esquina inferior */
+    #hint-pill {
+      position: fixed;
+      left: 14px;
+      bottom: 14px;
+      z-index: 20;
+      background: rgba(15, 23, 42, 0.78);
+      color: #e2e8f0;
+      font-size: 11px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      pointer-events: none;
+    }
+
+    #inspector-card.visible ~ #hint-pill {
+      display: none;
+    }
+
+    /* Alerta visual de seguridad (PIN / RFID) */
+    #security-alert {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-18px);
+      z-index: 50;
+      min-width: 310px;
+      max-width: 460px;
+      background: rgba(127, 29, 29, 0.96);
+      border: 1px solid rgba(248, 113, 113, 0.7);
+      border-radius: 12px;
+      padding: 12px 16px;
+      color: #fff;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    #security-alert.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+      pointer-events: auto;
+    }
+
+    #security-alert.success {
+      background: rgba(20, 83, 45, 0.96);
+      border-color: rgba(74, 222, 128, 0.7);
+    }
+
+    .alert-icon {
+      font-size: 18px;
+      line-height: 1;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .alert-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .alert-title {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+    }
+
+    .alert-msg {
+      font-size: 12px;
+      color: #f1f5f9;
+      line-height: 1.35;
+    }
+
+    .alert-close {
+      background: rgba(255, 255, 255, 0.14);
+      border: none;
+      color: #fff;
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    /* Controles de autenticación PIN / RFID */
+    .auth-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .pin-input {
+      flex: 1;
+      min-width: 0;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.85);
+      color: #fff;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      outline: none;
+    }
+
+    .pin-input:focus {
+      border-color: var(--blue);
+    }
+
+    .auth-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(239, 68, 68, 0.18);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      width: fit-content;
+    }
+
+    .auth-badge.unlocked {
+      background: rgba(34, 197, 94, 0.18);
+      color: #86efac;
+      border-color: rgba(34, 197, 94, 0.45);
+    }
+
+    .btn-green {
+      background: linear-gradient(135deg, #16a34a, #15803d);
+      border-color: rgba(74, 222, 128, 0.4);
+      color: #fff;
+    }
+
+    /* Responsivo móvil */
+    @media (max-width: 860px) {
+      #telemetry-bar {
+        right: 14px;
+        top: 64px;
+        padding: 8px 10px;
+      }
+      body.panel-hidden #telemetry-bar {
+        right: 14px;
+      }
+      .legal-pill {
+        display: none;
+      }
+      #side-panel {
+        width: calc(100% - 28px);
+        max-height: 52vh;
+        top: auto;
+        bottom: 14px;
+      }
+      body.panel-hidden #side-panel {
+        transform: translateY(110%);
+      }
+      #inspector-card {
+        width: calc(100% - 28px);
+        max-width: none;
+        bottom: 14px;
+      }
+    }
+  </style>
+
+  <!-- Importmap oficial de Three.js desde jsDelivr -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Visor 3D -->
+  <div id="viewport"></div>
+
+  <!-- Capa de pines numerados (1-12) -->
+  <div id="labels-layer"></div>
+
+  <!-- Alerta personalizada de seguridad (PIN / RFID) -->
+  <div id="security-alert" role="alert" aria-live="assertive">
+    <span class="alert-icon" id="alert-icon">⚠️</span>
+    <div class="alert-body">
+      <div class="alert-title" id="alert-title">Acceso denegado</div>
+      <div class="alert-msg" id="alert-msg">Ingrese el PIN o acerque su Tarjeta RFID para abrir el maletero.</div>
+    </div>
+    <button class="alert-close" id="alert-close" title="Cerrar alerta">✕</button>
+  </div>
+
+  <!-- Barra de telemetría superior -->
+  <header id="telemetry-bar">
+    <div class="brand-chip">
+      <span class="brand-dot" id="status-dot"></span>
+      <div>
+        <div class="brand-title">HOTELBOT 3D</div>
+        <div class="brand-sub">UGB · Prototipo Autónomo</div>
+      </div>
+    </div>
+
+    <div class="telemetry-items">
+      <div class="t-item">
+        <span class="t-label">Estado</span>
+        <span class="t-value" id="tel-state">En espera</span>
+      </div>
+      <div class="t-item">
+        <span class="t-label">Velocidad</span>
+        <span class="t-value" id="tel-speed">0.00 m/s</span>
+      </div>
+      <div class="t-item">
+        <span class="t-label">Batería</span>
+        <span class="t-value" id="tel-battery">94%</span>
+      </div>
+      <div class="t-item">
+        <span class="t-label">Tapa</span>
+        <span class="t-value" id="tel-lid">Cerrada</span>
+      </div>
+      <div class="t-item">
+        <span class="t-label">Equipaje</span>
+        <span class="t-value" id="tel-luggage">Vacía</span>
+      </div>
+    </div>
+
+    <div class="legal-pill">Art. 4 lit. a y b — Ley de Tecnología Robótica SV</div>
+  </header>
+
+  <!-- Botón ocultar/mostrar panel -->
+  <button id="toggle-panel-btn" title="Ocultar o mostrar panel lateral">
+    <span id="toggle-panel-text">Ocultar panel</span>
+  </button>
+
+  <!-- Panel lateral de control -->
+  <aside id="side-panel">
+    <div class="panel-tabs">
+      <button class="tab-btn active" data-tab="sim">Simulación</button>
+      <button class="tab-btn" data-tab="views">Vistas 3D</button>
+      <button class="tab-btn" data-tab="parts">12 Piezas</button>
+    </div>
+
+    <div class="panel-content">
+      <!-- Pestaña 1: Simulación -->
+      <section class="tab-section active" id="tab-sim">
+        <div class="card">
+          <div class="card-title">Autenticación del Maletero (PIN / RFID)</div>
+          <div class="auth-badge" id="auth-badge">🔒 Bloqueado · Requiere PIN o RFID</div>
+          <div class="auth-row">
+            <input type="password" id="pin-input" class="pin-input" maxlength="4" placeholder="PIN (5050)" inputmode="numeric" />
+            <button class="btn btn-blue btn-sm" id="btn-pin-ok" style="width: auto; padding: 8px 12px;">Validar PIN</button>
+          </div>
+          <button class="btn btn-sm" id="btn-rfid">💳 Acercar Tarjeta RFID (Hab. 505)</button>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Control de Recorrido y Operación</div>
+          <button class="btn btn-green" id="btn-delivery">🛎️ Simular Entrega a Huésped (Hab. 505)</button>
+          <button class="btn btn-amber" id="btn-theft">🚨 Simular Intento de Robo</button>
+          <button class="btn btn-blue" id="btn-charge">🔋 Enviar a Estación de Carga</button>
+          <button class="btn btn-primary" id="btn-luggage">🧳 Cargar maleta en bodega</button>
+          <button class="btn btn-blue" id="btn-lid">🔓 Abrir / Cerrar Tapa (PIN/RFID)</button>
+          <button class="btn" id="btn-drive">▶ Simular Recorrido y Evasión</button>
+          <button class="btn btn-amber" id="btn-obstacle">🚧 Colocar obstáculo en pasillo</button>
+          <button class="btn btn-danger" id="btn-estop">🛑 PARADA DE EMERGENCIA (E-STOP)</button>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Vista Explotada y Transparencia</div>
+          <div class="slider-row">
+            <div class="slider-header">
+              <span>Separación de piezas</span>
+              <span id="explode-val">0%</span>
+            </div>
+            <input type="range" id="explode-slider" min="0" max="100" value="0" />
+          </div>
+          <button class="btn btn-sm" id="btn-explode-toggle">💥 Explotar piezas (100%)</button>
+
+          <label class="switch-row">
+            <span>Modo Rayos X (carcasa transparente)</span>
+            <span class="switch">
+              <input type="checkbox" id="chk-xray" />
+              <span class="switch-slider"></span>
+            </span>
+          </label>
+
+          <label class="switch-row">
+            <span>Mostrar etiquetas numeradas (1–12)</span>
+            <span class="switch">
+              <input type="checkbox" id="chk-labels" checked />
+              <span class="switch-slider"></span>
+            </span>
+          </label>
+        </div>
+      </section>
+
+      <!-- Pestaña 2: Vistas de Cámara -->
+      <section class="tab-section" id="tab-views">
+        <div class="card">
+          <div class="card-title">Vistas Rápidas para Capturas PDF</div>
+          <div class="btn-grid-2">
+            <button class="btn btn-sm" data-cam="iso">📐 Isométrica</button>
+            <button class="btn btn-sm" data-cam="front">⬆️ Frontal</button>
+            <button class="btn btn-sm" data-cam="side">➡️ Lateral</button>
+            <button class="btn btn-sm" data-cam="back">⬇️ Posterior</button>
+            <button class="btn btn-sm" data-cam="top">🔝 Superior</button>
+            <button class="btn btn-sm" data-cam="exploded">💥 Isom. Explotada</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Datos del Prototipo</div>
+          <div style="font-size: 12px; color: #cbd5e1; line-height: 1.5;">
+            <div><strong>Dimensiones:</strong> 115 cm alto × 60 cm ancho × 110 cm largo.</div>
+            <div><strong>Bodega interna:</strong> Compartimento hueco seguro con cerradura RFID/PIN.</div>
+            <div><strong>Peso / Carga útil:</strong> 45 kg vacío / hasta 40 kg carga interna.</div>
+            <div><strong>Velocidad máxima:</strong> 1.00 m/s (límite de seguridad).</div>
+            <div><strong>Entorno:</strong> Vestíbulo, pasillos y ascensores de hotel.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pestaña 3: Inspector de 12 Piezas -->
+      <section class="tab-section" id="tab-parts">
+        <div class="card">
+          <div class="card-title">Componentes Oficiales (1–12)</div>
+          <div class="parts-list" id="parts-list"></div>
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- Tarjeta inferior del inspector de piezas -->
+  <div id="inspector-card">
+    <div class="insp-header">
+      <div class="insp-title-wrap">
+        <span class="insp-badge" id="insp-num">Pieza #1</span>
+        <span class="insp-title" id="insp-name">Nombre de la pieza</span>
+      </div>
+      <button class="insp-close" id="insp-close" title="Cerrar detalle">✕</button>
+    </div>
+    <div class="insp-grid">
+      <div><strong>Material / Tipo:</strong> <span id="insp-mat"></span></div>
+      <div><strong>Función:</strong> <span id="insp-func"></span></div>
+      <div><strong>Correspondencia Fase I:</strong> <span id="insp-phase"></span></div>
+    </div>
+  </div>
+
+  <!-- Ayuda rápida -->
+  <div id="hint-pill">🖱️ Arrastra para rotar · Rueda para zoom · Clic en pines 1–12 o botón rojo E-Stop</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================================
+    // 1. DATOS DE LAS 12 PIEZAS OFICIALES (TABLA DEL REPORTE TÉCNICO)
+    // =========================================================================
+    const PARTS_DATA = [
+      {
+        id: 1,
+        name: 'Carcasa exterior ergonómica',
+        material: 'Polímero ABS ignífugo de alta resistencia',
+        func: 'Protege los componentes internos, brinda estética moderna y reduce riesgos de impacto con bordes redondeados.',
+        phase: 'Diseño físico seguro para espacios públicos',
+        explodeOffset: new THREE.Vector3(0, 0.56, 0.35),
+        labelLocal: new THREE.Vector3(0.32, 0.68, 0.25)
+      },
+      {
+        id: 2,
+        name: 'Chasis estructural interno',
+        material: 'Aleación de aluminio ligero',
+        func: 'Soporta el peso del sistema, la batería y hasta 40 kg de equipaje manteniendo un centro de gravedad bajo.',
+        phase: 'Transporte estable de equipaje y suministros',
+        explodeOffset: new THREE.Vector3(0, 0.24, 0),
+        labelLocal: new THREE.Vector3(-0.24, 0.36, 0.36)
+      },
+      {
+        id: 3,
+        name: 'Pantalla táctil interactiva (10") y panel RFID/PIN',
+        material: 'Vidrio templado, panel capacitivo LCD, lector de tarjeta RFID y botonera numérica',
+        func: 'Integra la pantalla táctil para mensajes de bienvenida e información del hotel, el lector de tarjeta RFID sin contacto y los botones numéricos físicos para ingresar el PIN y desbloquear la bodega.',
+        phase: 'Interacción básica de hospitalidad y entrega',
+        explodeOffset: new THREE.Vector3(0, 0.80, 0.45),
+        labelLocal: new THREE.Vector3(0.14, 1.05, 0.54)
+      },
+      {
+        id: 4,
+        name: 'Tapa superior motorizada con cerradura RFID/PIN',
+        material: 'Polímero ABS con cerradura electromecánica',
+        func: 'Resguarda la bodega interna de equipaje y se desbloquea únicamente ante el huésped autorizado.',
+        phase: 'Notificación y entrega segura al huésped',
+        explodeOffset: new THREE.Vector3(0, 1.02, -0.12),
+        labelLocal: new THREE.Vector3(0, 0.99, -0.10)
+      },
+      {
+        id: 5,
+        name: 'Bodega interna segura portaequipaje',
+        material: 'Aluminio y revestimiento de goma antideslizante',
+        func: 'Aloja la maleta dentro del cuerpo del robot protegida contra robos y golpes durante el recorrido.',
+        phase: 'Transporte autónomo seguro de equipaje',
+        explodeOffset: new THREE.Vector3(0, 0.52, -0.58),
+        labelLocal: new THREE.Vector3(-0.26, 0.72, -0.18)
+      },
+      {
+        id: 6,
+        name: 'Módulo LiDAR 360° y cámara RGB-D',
+        material: 'Sensores ópticos y láser de grado robótico',
+        func: 'Escanean el entorno en 360° y detectan personas u obstáculos a distintas alturas para navegar sin colisiones.',
+        phase: 'Navegación autónoma y seguridad física',
+        explodeOffset: new THREE.Vector3(0, 1.16, 0.38),
+        labelLocal: new THREE.Vector3(0, 1.24, 0.36)
+      },
+      {
+        id: 7,
+        name: 'Sensores ultrasónicos y anticaída',
+        material: 'Transductores ultrasónicos e infrarrojos',
+        func: 'Detectan objetos cercanos de vidrio/espejo y desniveles o escaleras para frenado preventivo.',
+        phase: 'Prevención de colisiones y caídas',
+        explodeOffset: new THREE.Vector3(0, 0.28, 0.62),
+        labelLocal: new THREE.Vector3(0.20, 0.27, 0.55)
+      },
+      {
+        id: 8,
+        name: 'Botón de parada de emergencia (E-Stop)',
+        material: 'Interruptor mecánico industrial de corte directo',
+        func: 'Detiene de forma inmediata los motores de tracción ante cualquier emergencia.',
+        phase: 'Supervisión humana y control físico',
+        explodeOffset: new THREE.Vector3(0.32, 0.82, -0.45),
+        labelLocal: new THREE.Vector3(0.23, 1.01, -0.50)
+      },
+      {
+        id: 9,
+        name: 'Parachoques táctil perimetral',
+        material: 'Banda de caucho con microinterruptores',
+        func: 'Activa un freno instantáneo si el robot llega a rozar un objeto o persona.',
+        phase: 'Seguridad física en pasillos',
+        explodeOffset: new THREE.Vector3(0, 0.12, 0.32),
+        labelLocal: new THREE.Vector3(-0.33, 0.20, 0.48)
+      },
+      {
+        id: 10,
+        name: 'Sistema de tracción, eje diferencial y ruedas',
+        material: 'Motores DC sin escobillas y ruedas de goma silenciosa',
+        func: 'Permiten desplazamiento suave, silencioso y giros precisos en pasillos y ascensores.',
+        phase: 'Movilidad autónoma en instalaciones hoteleras',
+        explodeOffset: new THREE.Vector3(0, 0, 0),
+        labelLocal: new THREE.Vector3(0.34, 0.14, 0.16)
+      },
+      {
+        id: 11,
+        name: 'Unidad de cómputo y conectividad IoT',
+        material: 'Computadora embebida con GPU/IA y módulo Wi-Fi',
+        func: 'Ejecuta ROS 2, SLAM, control de seguridad y comunicación cifrada con recepción y ascensores.',
+        phase: 'Integración con ascensores y central del hotel',
+        explodeOffset: new THREE.Vector3(0.55, 0.52, 0.25),
+        labelLocal: new THREE.Vector3(0.18, 0.68, 0.38)
+      },
+      {
+        id: 12,
+        name: 'Batería de litio LiFePO4 y contactos de carga',
+        material: 'Batería LiFePO4 segura con base de carga',
+        func: 'Provee autonomía operativa de 8 a 10 horas y permite la recarga automática en estación base.',
+        phase: 'Retorno y recarga automática',
+        explodeOffset: new THREE.Vector3(-0.55, 0.22, -0.25),
+        labelLocal: new THREE.Vector3(0, 0.28, -0.54)
+      }
+    ];
+
+    // =========================================================================
+    // 2. ESCENA, CÁMARA, RENDERER E ILUMINACIÓN
+    // =========================================================================
+    const viewport = document.getElementById('viewport');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xe2e8f0);
+    scene.fog = new THREE.Fog(0xe2e8f0, 9, 22);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 60);
+    camera.position.set(2.15, 1.55, 2.55);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    viewport.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.zoomSpeed = 0.35;
+    controls.target.set(0, 0.62, 0.2);
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.minDistance = 1.25;
+    controls.maxDistance = 12;
+
+    // Iluminación de estudio + pasillo de hotel
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x94a3b8, 0.95);
+    hemiLight.position.set(0, 8, 0);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.15);
+    dirLight.position.set(4.5, 7.5, 5.0);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 2048;
+    dirLight.shadow.mapSize.height = 2048;
+    dirLight.shadow.camera.near = 0.5;
+    dirLight.shadow.camera.far = 20;
+    dirLight.shadow.camera.left = -5;
+    dirLight.shadow.camera.right = 5;
+    dirLight.shadow.camera.top = 6;
+    dirLight.shadow.camera.bottom = -6;
+    dirLight.shadow.bias = -0.0005;
+    scene.add(dirLight);
+
+    const fillLight = new THREE.DirectionalLight(0xbae6fd, 0.45);
+    fillLight.position.set(-4, 3, -3);
+    scene.add(fillLight);
+
+    // =========================================================================
+    // 3. GENERADORES DE TEXTURAS CANVAS (LOGO, ETIQUETAS Y PANTALLA TÁCTIL)
+    // =========================================================================
+    function createLabelCanvas(text, bgColor, textColor, width = 256, height = 96, fontSize = 40) {
+      const c = document.createElement('canvas');
+      c.width = width;
+      c.height = height;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bgColor;
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = textColor;
+      ctx.font = `800 ${fontSize}px Inter, system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, width / 2, height / 2);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createFrontLogoTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+
+      // Fondo tarjeta redondeada blanca
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, 512, 512);
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 14;
+      ctx.strokeRect(14, 14, 484, 484);
+
+      // Título HOTELBOT
+      ctx.fillStyle = '#0284c7';
+      ctx.font = '900 66px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('HOTELBOT', 256, 98);
+
+      // Gorrito botones
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(216, 130, 80, 38);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(212, 162, 88, 10);
+
+      // Rostro amigable de robot
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.roundRect(166, 174, 180, 118, 28);
+      ctx.fill();
+
+      // Ojos felices
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(218, 224, 16, Math.PI, 0);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(294, 224, 16, Math.PI, 0);
+      ctx.stroke();
+
+      // Sonrisa
+      ctx.beginPath();
+      ctx.arc(256, 242, 26, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.stroke();
+
+      // Maleta estilizada inferior
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath();
+      ctx.roundRect(148, 336, 128, 96, 14);
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 8;
+      ctx.stroke();
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(174, 338, 16, 92);
+      ctx.fillRect(234, 338, 16, 92);
+
+      // Campana de recepción
+      ctx.fillStyle = '#cbd5e1';
+      ctx.beginPath();
+      ctx.arc(340, 412, 42, Math.PI, 0);
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 7;
+      ctx.stroke();
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(292, 412, 96, 18);
+
+      ctx.fillStyle = '#475569';
+      ctx.font = '700 22px Inter, system-ui, sans-serif';
+      ctx.fillText('SERVICIO AUTÓNOMO · UGB', 256, 474);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // Pantalla táctil dinámica de 10"
+    const screenCanvas = document.createElement('canvas');
+    screenCanvas.width = 512;
+    screenCanvas.height = 280;
+    const screenCtx = screenCanvas.getContext('2d');
+    const screenTexture = new THREE.CanvasTexture(screenCanvas);
+    screenTexture.colorSpace = THREE.SRGBColorSpace;
+
+    function updateScreenDisplay(title, subtitle, accentColor = '#22c55e') {
+      screenCtx.fillStyle = '#0f172a';
+      screenCtx.fillRect(0, 0, 512, 280);
+
+      // Barra superior
+      screenCtx.fillStyle = accentColor;
+      screenCtx.fillRect(0, 0, 512, 22);
+
+      // Encabezado
+      screenCtx.fillStyle = '#94a3b8';
+      screenCtx.font = '700 20px Inter, system-ui, sans-serif';
+      screenCtx.textAlign = 'left';
+      screenCtx.fillText('HOTELBOT OS · ROS 2', 24, 58);
+
+      // Estado principal
+      screenCtx.fillStyle = '#ffffff';
+      screenCtx.font = '900 34px Inter, system-ui, sans-serif';
+      screenCtx.textAlign = 'center';
+      screenCtx.fillText(title, 256, 145);
+
+      // Subtítulo
+      screenCtx.fillStyle = accentColor;
+      screenCtx.font = '700 22px Inter, system-ui, sans-serif';
+      screenCtx.fillText(subtitle, 256, 205);
+
+      // Pie de pantalla
+      screenCtx.fillStyle = '#475569';
+      screenCtx.font = '600 16px Inter, system-ui, sans-serif';
+      screenCtx.fillText('Art. 4 lit. a y b · Ley de Tecnología Robótica SV', 256, 254);
+
+      screenTexture.needsUpdate = true;
+    }
+    updateScreenDisplay('EN ESPERA', 'Ingrese PIN / Tarjeta RFID', '#22c55e');
+
+    // =========================================================================
+    // 4A. ENTORNO DEL PASILLO DE HOTEL Y OBSTÁCULO SIMULADO
+    // =========================================================================
+    const floorMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(18, 18),
+      new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.88 })
+    );
+    floorMesh.rotation.x = -Math.PI / 2;
+    floorMesh.receiveShadow = true;
+    scene.add(floorMesh);
+
+    // Alfombra central del pasillo
+    const carpet = new THREE.Mesh(
+      new THREE.BoxGeometry(2.1, 0.012, 9.6),
+      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.92 })
+    );
+    carpet.position.set(0, 0.006, 0.4);
+    carpet.receiveShadow = true;
+    scene.add(carpet);
+
+    // Guías doradas laterales del pasillo
+    [-1.02, 1.02].forEach((gx) => {
+      const strip = new THREE.Mesh(
+        new THREE.BoxGeometry(0.05, 0.014, 9.6),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 })
+      );
+      strip.position.set(gx, 0.007, 0.4);
+      scene.add(strip);
+    });
+
+    // Estación base de carga ubicada en la orilla lateral junto a una pared (pasillo libre)
+    const dockGroup = new THREE.Group();
+    dockGroup.position.set(-1.55, 0, -1.75);
+    dockGroup.rotation.y = Math.PI / 2;
+    scene.add(dockGroup);
+
+    // Pared lateral de respaldo para la bahía de carga
+    const dockWall = new THREE.Mesh(
+      new THREE.BoxGeometry(1.75, 2.35, 0.14),
+      new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.85 })
+    );
+    dockWall.position.set(0, 1.175, -0.34);
+    dockWall.receiveShadow = true;
+    dockGroup.add(dockWall);
+
+    const dockSkirting = new THREE.Mesh(
+      new THREE.BoxGeometry(1.75, 0.12, 0.16),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 })
+    );
+    dockSkirting.position.set(0, 0.06, -0.33);
+    dockGroup.add(dockSkirting);
+
+    // Placa informativa "ESTACIÓN DE CARGA" en la pared
+    const dockSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.95, 0.24),
+      new THREE.MeshBasicMaterial({ map: createLabelCanvas('ESTACIÓN DE CARGA', '#0f172a', '#38bdf8', 384, 96, 30) })
+    );
+    dockSign.position.set(0, 1.48, -0.265);
+    dockGroup.add(dockSign);
+
+    // Zona delimitada en el piso y base de carga
+    const dockPadBorder = new THREE.Mesh(
+      new THREE.BoxGeometry(0.96, 0.016, 0.64),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.5 })
+    );
+    dockPadBorder.position.set(0, 0.008, 0.02);
+    dockGroup.add(dockPadBorder);
+
+    const dockBase = new THREE.Mesh(
+      new THREE.BoxGeometry(0.84, 0.036, 0.52),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 })
+    );
+    dockBase.position.set(0, 0.018, 0.0);
+    dockBase.receiveShadow = true;
+    dockGroup.add(dockBase);
+
+    const dockBack = new THREE.Mesh(
+      new THREE.BoxGeometry(0.82, 0.52, 0.10),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4 })
+    );
+    dockBack.position.set(0, 0.26, -0.22);
+    dockBack.castShadow = true;
+    dockGroup.add(dockBack);
+
+    const dockLedBar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.62, 0.028, 0.02),
+      new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x22c55e, emissiveIntensity: 1.4 })
+    );
+    dockLedBar.position.set(0, 0.45, -0.165);
+    dockGroup.add(dockLedBar);
+
+    [-0.12, 0.12].forEach((cx) => {
+      const pad = new THREE.Mesh(
+        new THREE.BoxGeometry(0.06, 0.035, 0.03),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.25 })
+      );
+      pad.position.set(cx, 0.26, -0.16);
+      dockGroup.add(pad);
+    });
+
+    // Efecto luminoso de carga activa sobre la estación base
+    const chargePadGlowMat = new THREE.MeshBasicMaterial({
+      color: 0x22c55e,
+      transparent: true,
+      opacity: 0.0,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const chargePadGlow = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.44, 32), chargePadGlowMat);
+    chargePadGlow.rotation.x = -Math.PI / 2;
+    chargePadGlow.position.set(0, 0.04, 0.28);
+    chargePadGlow.visible = false;
+    dockGroup.add(chargePadGlow);
+
+    const chargeBeamMat = new THREE.MeshBasicMaterial({
+      color: 0x4ade80,
+      transparent: true,
+      opacity: 0.0
+    });
+    const chargeBeam = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.05, 0.06), chargeBeamMat);
+    chargeBeam.position.set(0, 0.26, -0.13);
+    chargeBeam.visible = false;
+    dockGroup.add(chargeBeam);
+
+    // Obstáculo removible en el pasillo (para probar evasión/frenado LiDAR)
+    const obstacleGroup = new THREE.Group();
+    obstacleGroup.position.set(0, 0, 1.15);
+    obstacleGroup.visible = false;
+    scene.add(obstacleGroup);
+
+    // Línea luminosa en el piso que muestra la ruta alterna calculada por SLAM
+    const altPathLine = new THREE.Line(
+      new THREE.BufferGeometry(),
+      new THREE.LineBasicMaterial({ color: 0x0284c7, linewidth: 2 })
+    );
+    altPathLine.visible = false;
+    scene.add(altPathLine);
+
+    const coneBase = new THREE.Mesh(
+      new THREE.BoxGeometry(0.46, 0.04, 0.46),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 })
+    );
+    coneBase.position.y = 0.02;
+    coneBase.castShadow = true;
+    obstacleGroup.add(coneBase);
+
+    const coneBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06, 0.20, 0.58, 16),
+      new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45 })
+    );
+    coneBody.position.y = 0.33;
+    coneBody.castShadow = true;
+    obstacleGroup.add(coneBody);
+
+    const coneStripe = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.105, 0.145, 0.14, 16),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0xf8fafc, emissiveIntensity: 0.2 })
+    );
+    coneStripe.position.y = 0.36;
+    obstacleGroup.add(coneStripe);
+
+    // =========================================================================
+    // 4B. HABITACIÓN 505 AL FINAL DEL PASILLO + HUÉSPED 3D + INTRUSO
+    // =========================================================================
+    const roomGroup = new THREE.Group();
+    roomGroup.position.set(0, 0, 3.75);
+    scene.add(roomGroup);
+
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.85 });
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 });
+    const woodDoorMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.45, metalness: 0.08 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.25, metalness: 0.85 });
+
+    // Paredes alrededor de la puerta (abertura central de 0.96m ancho x 2.05m alto)
+    const wallLeftRoom = new THREE.Mesh(new THREE.BoxGeometry(0.82, 2.5, 0.16), wallMat);
+    wallLeftRoom.position.set(-0.89, 1.25, 0);
+    wallLeftRoom.receiveShadow = true;
+    roomGroup.add(wallLeftRoom);
+
+    const wallRightRoom = new THREE.Mesh(new THREE.BoxGeometry(0.82, 2.5, 0.16), wallMat);
+    wallRightRoom.position.set(0.89, 1.25, 0);
+    wallRightRoom.receiveShadow = true;
+    roomGroup.add(wallRightRoom);
+
+    const wallTopRoom = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.45, 0.16), wallMat);
+    wallTopRoom.position.set(0, 2.275, 0);
+    roomGroup.add(wallTopRoom);
+
+    // Interior oscuro cálido de la habitación detrás de la puerta
+    const roomFloor = new THREE.Mesh(
+      new THREE.BoxGeometry(2.4, 0.04, 1.6),
+      new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.7 })
+    );
+    roomFloor.position.set(0, 0.01, 0.85);
+    roomGroup.add(roomFloor);
+
+    const roomBackBackdrop = new THREE.Mesh(
+      new THREE.BoxGeometry(2.4, 2.5, 0.1),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 })
+    );
+    roomBackBackdrop.position.set(0, 1.25, 1.6);
+    roomGroup.add(roomBackBackdrop);
+
+    // Marco de puerta
+    const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.08, 0.20), frameMat);
+    frameL.position.set(-0.48, 1.04, 0);
+    roomGroup.add(frameL);
+    const frameR = frameL.clone();
+    frameR.position.x = 0.48;
+    roomGroup.add(frameR);
+    const frameT = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.06, 0.20), frameMat);
+    frameT.position.set(0, 2.06, 0);
+    roomGroup.add(frameT);
+
+    // Placa dorada "HAB. 505" arriba de la puerta
+    const roomPlaque = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.42, 0.16),
+      new THREE.MeshBasicMaterial({ map: createLabelCanvas('HAB. 505', '#0f172a', '#facc15', 256, 96, 46) })
+    );
+    roomPlaque.position.set(0, 2.26, -0.09);
+    roomPlaque.rotation.y = Math.PI;
+    roomGroup.add(roomPlaque);
+
+    // Puerta abatible sobre bisagra izquierda
+    const doorPivot = new THREE.Group();
+    doorPivot.position.set(-0.45, 0, 0);
+    roomGroup.add(doorPivot);
+
+    const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.90, 2.02, 0.06), woodDoorMat);
+    doorPanel.position.set(0.45, 1.01, 0);
+    doorPanel.castShadow = true;
+    doorPanel.receiveShadow = true;
+    doorPivot.add(doorPanel);
+
+    // Manija de latón y lector de puerta
+    const doorHandle = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.03, 0.14), brassMat);
+    doorHandle.position.set(0.78, 0.98, 0);
+    doorPivot.add(doorHandle);
+
+    // Huésped 3D estilizado (sale de Hab. 402, valida RFID, toma la maleta y regresa)
+    const guestGroup = new THREE.Group();
+    guestGroup.position.set(0, 0, 4.35);
+    scene.add(guestGroup);
+
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.6 });
+    const shirtMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.55 });
+    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.85 });
+
+    // Piernas articuladas
+    const leftLegPivot = new THREE.Group();
+    leftLegPivot.position.set(-0.10, 0.78, 0);
+    guestGroup.add(leftLegPivot);
+    const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.76, 0.14), pantsMat);
+    leftLeg.position.y = -0.38;
+    leftLeg.castShadow = true;
+    leftLegPivot.add(leftLeg);
+
+    const rightLegPivot = new THREE.Group();
+    rightLegPivot.position.set(0.10, 0.78, 0);
+    guestGroup.add(rightLegPivot);
+    const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.76, 0.14), pantsMat);
+    rightLeg.position.y = -0.38;
+    rightLeg.castShadow = true;
+    rightLegPivot.add(rightLeg);
+
+    // Torso y cabeza
+    const guestTorso = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.54, 0.20), shirtMat);
+    guestTorso.position.y = 1.06;
+    guestTorso.castShadow = true;
+    guestGroup.add(guestTorso);
+
+    const guestHead = new THREE.Mesh(new THREE.SphereGeometry(0.13, 18, 18), skinMat);
+    guestHead.position.y = 1.48;
+    guestHead.castShadow = true;
+    guestGroup.add(guestHead);
+
+    const guestHair = new THREE.Mesh(new THREE.SphereGeometry(0.135, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
+    guestHair.position.y = 1.49;
+    guestGroup.add(guestHair);
+
+    // Brazo izquierdo (sostiene tarjeta RFID)
+    const leftArmPivot = new THREE.Group();
+    leftArmPivot.position.set(-0.24, 1.28, 0);
+    guestGroup.add(leftArmPivot);
+    const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.50, 0.11), shirtMat);
+    leftArm.position.y = -0.22;
+    leftArm.castShadow = true;
+    leftArmPivot.add(leftArm);
+
+    const guestCard = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 0.01, 0.055),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 0.8 })
+    );
+    guestCard.position.set(0, -0.48, 0.05);
+    guestCard.visible = false;
+    leftArmPivot.add(guestCard);
+
+    // Brazo derecho (carga la maleta hasta la puerta)
+    const rightArmPivot = new THREE.Group();
+    rightArmPivot.position.set(0.24, 1.28, 0);
+    guestGroup.add(rightArmPivot);
+    const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.50, 0.11), shirtMat);
+    rightArm.position.y = -0.22;
+    rightArm.castShadow = true;
+    rightArmPivot.add(rightArm);
+
+    // Maleta en mano del huésped (visible cuando la agarra del maletero)
+    const guestSuitcase = new THREE.Group();
+    guestSuitcase.position.set(0.12, -0.66, 0.04);
+    guestSuitcase.visible = false;
+    rightArmPivot.add(guestSuitcase);
+
+    const gScBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.36, 0.44),
+      new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.38, metalness: 0.18 })
+    );
+    gScBody.castShadow = true;
+    guestSuitcase.add(gScBody);
+    const gScHandle = new THREE.Mesh(
+      new THREE.BoxGeometry(0.04, 0.06, 0.14),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 })
+    );
+    gScHandle.position.y = 0.21;
+    guestSuitcase.add(gScHandle);
+
+    // Intruso 3D (para simulación de intento de robo en el pasillo)
+    const intruderGroup = new THREE.Group();
+    intruderGroup.position.set(-0.95, 0, 2.1);
+    intruderGroup.visible = false;
+    scene.add(intruderGroup);
+
+    const hoodieMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.8 });
+    const intruderPantsMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
+    const capMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.5 });
+
+    const intrLeftLegPivot = new THREE.Group();
+    intrLeftLegPivot.position.set(-0.10, 0.78, 0);
+    intruderGroup.add(intrLeftLegPivot);
+    const intrLeftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.76, 0.14), intruderPantsMat);
+    intrLeftLeg.position.y = -0.38;
+    intrLeftLeg.castShadow = true;
+    intrLeftLegPivot.add(intrLeftLeg);
+
+    const intrRightLegPivot = new THREE.Group();
+    intrRightLegPivot.position.set(0.10, 0.78, 0);
+    intruderGroup.add(intrRightLegPivot);
+    const intrRightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.76, 0.14), intruderPantsMat);
+    intrRightLeg.position.y = -0.38;
+    intrRightLeg.castShadow = true;
+    intrRightLegPivot.add(intrRightLeg);
+
+    const intrTorso = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.56, 0.22), hoodieMat);
+    intrTorso.position.y = 1.06;
+    intrTorso.castShadow = true;
+    intruderGroup.add(intrTorso);
+
+    const intrHead = new THREE.Mesh(new THREE.SphereGeometry(0.13, 18, 18), skinMat);
+    intrHead.position.y = 1.48;
+    intrHead.castShadow = true;
+    intruderGroup.add(intrHead);
+
+    // Gorra oscura y antifaz para distinguirlo visualmente del huésped
+    const intrCap = new THREE.Mesh(new THREE.SphereGeometry(0.138, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), capMat);
+    intrCap.position.y = 1.50;
+    intruderGroup.add(intrCap);
+    const intrVisor = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.02, 0.10), capMat);
+    intrVisor.position.set(0, 1.51, 0.13);
+    intruderGroup.add(intrVisor);
+    const intrMask = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.055, 0.05), hoodieMat);
+    intrMask.position.set(0, 1.48, 0.115);
+    intruderGroup.add(intrMask);
+
+    const intrLeftArmPivot = new THREE.Group();
+    intrLeftArmPivot.position.set(-0.25, 1.28, 0);
+    intruderGroup.add(intrLeftArmPivot);
+    const intrLeftArm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.50, 0.11), hoodieMat);
+    intrLeftArm.position.y = -0.22;
+    intrLeftArm.castShadow = true;
+    intrLeftArmPivot.add(intrLeftArm);
+
+    const intrRightArmPivot = new THREE.Group();
+    intrRightArmPivot.position.set(0.25, 1.28, 0);
+    intruderGroup.add(intrRightArmPivot);
+    const intrRightArm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.50, 0.11), hoodieMat);
+    intrRightArm.position.y = -0.22;
+    intrRightArm.castShadow = true;
+    intrRightArmPivot.add(intrRightArm);
+
+    // =========================================================================
+    // 5. CONSTRUCCIÓN DE HOTELBOT (12 PIEZAS SEPARADAS — BODEGA INTERNA SEGURA)
+    // =========================================================================
+    const robotRoot = new THREE.Group();
+    scene.add(robotRoot);
+
+    // Anillos de advertencia en el piso al activar E-STOP
+    const estopRingMat = new THREE.MeshBasicMaterial({
+      color: 0xef4444,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const estopRing = new THREE.Mesh(new THREE.RingGeometry(0.66, 0.75, 40), estopRingMat);
+    estopRing.rotation.x = -Math.PI / 2;
+    estopRing.position.y = 0.025;
+    estopRing.visible = false;
+    robotRoot.add(estopRing);
+
+    const estopPulseMat = new THREE.MeshBasicMaterial({
+      color: 0xf87171,
+      transparent: true,
+      opacity: 0.65,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const estopPulseRing = new THREE.Mesh(new THREE.RingGeometry(0.74, 0.80, 40), estopPulseMat);
+    estopPulseRing.rotation.x = -Math.PI / 2;
+    estopPulseRing.position.y = 0.026;
+    estopPulseRing.visible = false;
+    robotRoot.add(estopPulseRing);
+
+    const partGroups = {};
+    const clickableMeshes = [];
+
+    // Materiales compartidos
+    const matOrangeShell = new THREE.MeshStandardMaterial({
+      color: 0xea6a15,
+      roughness: 0.36,
+      metalness: 0.08,
+      transparent: false,
+      opacity: 1.0
+    });
+    const matDarkPanel = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.2 });
+    const matBlueTrim = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.32, metalness: 0.45 });
+    const matAluminum = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.32, metalness: 0.78 });
+    const matRubber = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.88, metalness: 0.05 });
+    const matLedStrip = new THREE.MeshStandardMaterial({
+      color: 0x22c55e,
+      emissive: 0x22c55e,
+      emissiveIntensity: 1.6,
+      roughness: 0.2
+    });
+    const matUltraLed = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.4
+    });
+
+    function registerPart(id) {
+      const g = new THREE.Group();
+      g.userData.partId = id;
+      robotRoot.add(g);
+      partGroups[id] = g;
+      return g;
+    }
+
+    // --- PIEZA 1: Carcasa exterior ergonómica (cuerpo largo 1.04m con hueco superior) ---
+    const p1 = registerPart(1);
+    // Bloque delantero sólido (bajo la pantalla y consola)
+    const frontBody = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.72, 0.28), matOrangeShell);
+    frontBody.position.set(0, 0.58, 0.38);
+    frontBody.castShadow = true;
+    frontBody.receiveShadow = true;
+    p1.add(frontBody);
+
+    // Base inferior exterior bajo la bodega
+    const lowerHull = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.20, 0.76), matOrangeShell);
+    lowerHull.position.set(0, 0.32, -0.14);
+    lowerHull.castShadow = true;
+    lowerHull.receiveShadow = true;
+    p1.add(lowerHull);
+
+    // Paredes laterales que forman el perímetro hueco de la bodega
+    const wallLeft = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.52, 0.76), matOrangeShell);
+    wallLeft.position.set(-0.2675, 0.68, -0.14);
+    wallLeft.castShadow = true;
+    wallLeft.receiveShadow = true;
+    p1.add(wallLeft);
+
+    const wallRight = wallLeft.clone();
+    wallRight.position.x = 0.2675;
+    p1.add(wallRight);
+
+    // Pared trasera cerrada (sin plataforma externa)
+    const wallBack = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.52, 0.05), matOrangeShell);
+    wallBack.position.set(0, 0.68, -0.495);
+    wallBack.castShadow = true;
+    wallBack.receiveShadow = true;
+    p1.add(wallBack);
+
+    // Bordes redondeados verticales en las 4 esquinas
+    const cornerGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.72, 16);
+    [[-0.27, 0.50], [0.27, 0.50], [-0.27, -0.50], [0.27, -0.50]].forEach(([x, z]) => {
+      const c = new THREE.Mesh(cornerGeo, matOrangeShell);
+      c.position.set(x, 0.58, z);
+      c.castShadow = true;
+      p1.add(c);
+    });
+
+    // Franja decorativa azul metálico lateral
+    [-0.296, 0.296].forEach((sx) => {
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.045, 0.96), matBlueTrim);
+      trim.position.set(sx, 0.35, 0);
+      p1.add(trim);
+    });
+
+    // Logo frontal HOTELBOT
+    const logoPlate = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.40, 0.40),
+      new THREE.MeshStandardMaterial({ map: createFrontLogoTexture(), roughness: 0.3 })
+    );
+    logoPlate.position.set(0, 0.59, 0.523);
+    p1.add(logoPlate);
+
+    // Tira LED perimetral de estado
+    const ledFront = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.022, 0.015), matLedStrip);
+    ledFront.position.set(0, 0.89, 0.522);
+    p1.add(ledFront);
+    const ledLeft = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.022, 0.96), matLedStrip);
+    ledLeft.position.set(-0.295, 0.89, 0);
+    p1.add(ledLeft);
+    const ledRight = ledLeft.clone();
+    ledRight.position.x = 0.295;
+    p1.add(ledRight);
+
+    // --- PIEZA 2: Chasis estructural interno de aluminio ---
+    const p2 = registerPart(2);
+    const chassisBottom = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.035, 0.96), matAluminum);
+    chassisBottom.position.set(0, 0.23, 0);
+    p2.add(chassisBottom);
+    const chassisFrontShelf = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.025, 0.24), matAluminum);
+    chassisFrontShelf.position.set(0, 0.54, 0.36);
+    p2.add(chassisFrontShelf);
+    const pillarGeo = new THREE.BoxGeometry(0.035, 0.64, 0.035);
+    [[-0.22, 0.44], [0.22, 0.44], [-0.22, -0.44], [0.22, -0.44]].forEach(([x, z]) => {
+      const pil = new THREE.Mesh(pillarGeo, matAluminum);
+      pil.position.set(x, 0.55, z);
+      p2.add(pil);
+    });
+
+    // --- PIEZA 3: Pantalla táctil interactiva 10" + Panel inclinado + RFID/PIN ---
+    const p3 = registerPart(3);
+    const headBase = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.17, 0.26), matDarkPanel);
+    headBase.position.set(0, 1.02, 0.37);
+    headBase.castShadow = true;
+    p3.add(headBase);
+
+    const screenBezel = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.155, 0.02), matDarkPanel);
+    screenBezel.position.set(0.11, 1.03, 0.50);
+    screenBezel.rotation.x = -0.25;
+    p3.add(screenBezel);
+
+    const screenMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.245, 0.135),
+      new THREE.MeshBasicMaterial({ map: screenTexture })
+    );
+    screenMesh.position.set(0.11, 1.03, 0.512);
+    screenMesh.rotation.x = -0.25;
+    p3.add(screenMesh);
+
+    // Lector de TARJETA RFID (bien escrito con J)
+    const rfidBox = new THREE.Mesh(
+      new THREE.BoxGeometry(0.10, 0.125, 0.025),
+      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.3, metalness: 0.4 })
+    );
+    rfidBox.position.set(-0.19, 1.03, 0.50);
+    rfidBox.rotation.x = -0.25;
+    p3.add(rfidBox);
+
+    const rfidLabel = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.092, 0.042),
+      new THREE.MeshBasicMaterial({ map: createLabelCanvas('TARJETA', '#e2e8f0', '#0f172a', 256, 96, 44) })
+    );
+    rfidLabel.position.set(-0.19, 1.01, 0.514);
+    rfidLabel.rotation.x = -0.25;
+    p3.add(rfidLabel);
+
+    // Teclado numérico PIN
+    const pinLabel = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.072, 0.026),
+      new THREE.MeshBasicMaterial({ map: createLabelCanvas('PIN', '#1e293b', '#38bdf8', 128, 64, 40) })
+    );
+    pinLabel.position.set(-0.075, 1.08, 0.502);
+    pinLabel.rotation.x = -0.25;
+    p3.add(pinLabel);
+
+    const keyMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35 });
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 3; c++) {
+        const key = new THREE.Mesh(new THREE.BoxGeometry(0.017, 0.017, 0.012), keyMat);
+        key.position.set(-0.097 + c * 0.022, 1.05 - r * 0.022, 0.505 + r * 0.005);
+        key.rotation.x = -0.25;
+        p3.add(key);
+      }
+    }
+
+    // --- PIEZA 4: Tapa superior motorizada amplia con cerradura inteligente ---
+    const p4 = registerPart(4);
+    const lidPivot = new THREE.Group();
+    lidPivot.position.set(0, 0.945, -0.48); // Bisagra trasera amplia
+    p4.add(lidPivot);
+
+    const lidMesh = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.036, 0.72), matDarkPanel);
+    lidMesh.position.set(0, 0.018, 0.36);
+    lidMesh.castShadow = true;
+    lidPivot.add(lidMesh);
+
+    const lidFrame = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.012, 0.62), matBlueTrim);
+    lidFrame.position.set(0, 0.04, 0.36);
+    lidPivot.add(lidFrame);
+
+    // Indicador LED de cerradura RFID/PIN en la tapa
+    const matLockLed = new THREE.MeshStandardMaterial({
+      color: 0x22c55e,
+      emissive: 0x22c55e,
+      emissiveIntensity: 1.4
+    });
+    const lockIndicator = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.014, 0.025), matLockLed);
+    lockIndicator.position.set(0, 0.042, 0.68);
+    lidPivot.add(lockIndicator);
+
+    // --- PIEZA 5: Bodega interna segura portaequipaje con base antideslizante ---
+    const p5 = registerPart(5);
+    const bayMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.75, metalness: 0.15 });
+    // Piso acolchado antideslizante
+    const bayFloor = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.028, 0.68), matRubber);
+    bayFloor.position.set(0, 0.434, -0.14);
+    bayFloor.receiveShadow = true;
+    p5.add(bayFloor);
+
+    // Revestimiento interior de las 4 paredes de la bodega
+    const bayBackLiner = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.48, 0.02), bayMat);
+    bayBackLiner.position.set(0, 0.68, -0.465);
+    p5.add(bayBackLiner);
+    const bayFrontLiner = bayBackLiner.clone();
+    bayFrontLiner.position.z = 0.21;
+    p5.add(bayFrontLiner);
+    const bayLeftLiner = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.48, 0.68), bayMat);
+    bayLeftLiner.position.set(-0.235, 0.68, -0.13);
+    p5.add(bayLeftLiner);
+    const bayRightLiner = bayLeftLiner.clone();
+    bayRightLiner.position.x = 0.235;
+    p5.add(bayRightLiner);
+
+    // Tiras de goma antideslizante visibles en la base interna
+    for (let i = -2; i <= 2; i++) {
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.008, 0.025), matBlueTrim);
+      rib.position.set(0, 0.451, -0.14 + i * 0.12);
+      p5.add(rib);
+    }
+
+    // MALETA 3D DETALLADA (entra y sale suavemente por la tapa superior)
+    const suitcaseGroup = new THREE.Group();
+    suitcaseGroup.position.set(0, 1.55, -0.13);
+    suitcaseGroup.visible = false;
+    p5.add(suitcaseGroup);
+
+    const scBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.38, 0.36, 0.52),
+      new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.38, metalness: 0.18 })
+    );
+    scBody.castShadow = true;
+    suitcaseGroup.add(scBody);
+
+    // Correas de seguridad en la maleta
+    const strapMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 });
+    [-0.14, 0.14].forEach((sz) => {
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.392, 0.372, 0.036), strapMat);
+      strap.position.z = sz;
+      suitcaseGroup.add(strap);
+    });
+
+    // Manija superior de la maleta
+    const scHandleTop = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.035, 0.03), matDarkPanel);
+    scHandleTop.position.set(0, 0.20, 0);
+    suitcaseGroup.add(scHandleTop);
+    [-0.06, 0.06].forEach((hx) => {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.035, 0.025), matAluminum);
+      post.position.set(hx, 0.185, 0);
+      suitcaseGroup.add(post);
+    });
+
+    // Rueditas de la maleta (acostada horizontalmente en un extremo)
+    [[-0.13, -0.12], [0.13, -0.12], [-0.13, 0.12], [0.13, 0.12]].forEach(([wx, wy]) => {
+      const sw = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.018, 12), matRubber);
+      sw.rotation.z = Math.PI / 2;
+      sw.position.set(wx, wy, -0.268);
+      suitcaseGroup.add(sw);
+    });
+
+    // --- PIEZA 6: Módulo LiDAR 360° y cámara RGB-D ---
+    const p6 = registerPart(6);
+    const lidarBase = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.05, 24), matDarkPanel);
+    lidarBase.position.set(0, 1.13, 0.36);
+    p6.add(lidarBase);
+
+    const lidarTurret = new THREE.Group();
+    lidarTurret.position.set(0, 1.18, 0.36);
+    p6.add(lidarTurret);
+
+    const lidarHead = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.058, 0.058, 0.06, 24),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2, metalness: 0.6 })
+    );
+    lidarTurret.add(lidarHead);
+
+    const lidarRing = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06, 0.06, 0.018, 24),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 1.2 })
+    );
+    lidarTurret.add(lidarRing);
+
+    // Plano/haz láser semitransparente
+    const laserBeam = new THREE.Mesh(
+      new THREE.CircleGeometry(0.65, 32, -0.35, 0.7),
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.16,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      })
+    );
+    laserBeam.rotation.x = -Math.PI / 2;
+    lidarTurret.add(laserBeam);
+
+    // Cámara RGB-D frontal
+    const rgbdBar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.03), matDarkPanel);
+    rgbdBar.position.set(0, 0.91, 0.515);
+    p6.add(rgbdBar);
+    [-0.045, 0, 0.045].forEach((lx) => {
+      const lens = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.011, 0.011, 0.01, 16),
+        new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.1, metalness: 0.8 })
+      );
+      lens.rotation.x = Math.PI / 2;
+      lens.position.set(lx, 0.91, 0.532);
+      p6.add(lens);
+    });
+
+    // --- PIEZA 7: Sensores ultrasónicos y anticaída ---
+    const p7 = registerPart(7);
+    [-0.18, 0.18].forEach((ux) => {
+      const ultraHousing = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.02, 20), matDarkPanel);
+      ultraHousing.rotation.x = Math.PI / 2;
+      ultraHousing.position.set(ux, 0.26, 0.525);
+      p7.add(ultraHousing);
+
+      const ultraCore = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.024, 16), matUltraLed);
+      ultraCore.rotation.x = Math.PI / 2;
+      ultraCore.position.set(ux, 0.26, 0.526);
+      p7.add(ultraCore);
+    });
+    // Sensores anticaída inferiores
+    [-0.20, 0.20].forEach((ix) => {
+      const ir = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.015, 0.04), matDarkPanel);
+      ir.position.set(ix, 0.19, 0.46);
+      p7.add(ir);
+    });
+
+    // --- PIEZA 8: Botón de parada de emergencia (E-Stop) ---
+    const p8 = registerPart(8);
+    const estopCollar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.036, 0.04, 0.024, 20),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 })
+    );
+    estopCollar.position.set(0.22, 0.955, -0.50);
+    p8.add(estopCollar);
+
+    const estopCap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.028, 0.025, 0.03, 20),
+      new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0x7f1d1d, emissiveIntensity: 0.4, roughness: 0.25 })
+    );
+    estopCap.position.set(0.22, 0.982, -0.50);
+    estopCap.userData.isEstop = true;
+    p8.add(estopCap);
+    clickableMeshes.push(estopCap);
+
+    // --- PIEZA 9: Parachoques táctil perimetral ---
+    const p9 = registerPart(9);
+    const bumperF = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.055, 0.04), matRubber);
+    bumperF.position.set(0, 0.19, 0.53);
+    p9.add(bumperF);
+    const bumperB = bumperF.clone();
+    bumperB.position.z = -0.53;
+    p9.add(bumperB);
+    const bumperL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.055, 1.08), matRubber);
+    bumperL.position.set(-0.31, 0.19, 0);
+    p9.add(bumperL);
+    const bumperR = bumperL.clone();
+    bumperR.position.x = 0.31;
+    p9.add(bumperR);
+
+    // --- PIEZA 10: Sistema de tracción, eje diferencial y ruedas ---
+    const p10 = registerPart(10);
+    const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.60, 16), matAluminum);
+    axle.rotation.z = Math.PI / 2;
+    axle.position.set(0, 0.115, 0.16);
+    p10.add(axle);
+
+    // Engranajes diferenciales visibles en el centro
+    const diffGearGroup = new THREE.Group();
+    diffGearGroup.position.set(0, 0.115, 0.16);
+    p10.add(diffGearGroup);
+    const centerGear = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.032, 12), matAluminum);
+    centerGear.rotation.z = Math.PI / 2;
+    diffGearGroup.add(centerGear);
+    [-0.04, 0.04].forEach((gx) => {
+      const sideGear = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.022, 10), matDarkPanel);
+      sideGear.rotation.z = Math.PI / 2;
+      sideGear.position.x = gx;
+      diffGearGroup.add(sideGear);
+    });
+
+    // Ruedas motrices principales con labrado
+    const wheels = [];
+    function createWheel(xPos) {
+      const wGroup = new THREE.Group();
+      wGroup.position.set(xPos, 0.115, 0.16);
+      const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.095, 24), matRubber);
+      tire.rotation.z = Math.PI / 2;
+      tire.castShadow = true;
+      wGroup.add(tire);
+
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.10, 16), matAluminum);
+      rim.rotation.z = Math.PI / 2;
+      wGroup.add(rim);
+
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const tread = new THREE.Mesh(new THREE.BoxGeometry(0.098, 0.014, 0.02), matDarkPanel);
+        tread.position.set(0, Math.cos(a) * 0.115, Math.sin(a) * 0.115);
+        tread.rotation.x = a;
+        wGroup.add(tread);
+      }
+      p10.add(wGroup);
+      wheels.push(wGroup);
+    }
+    createWheel(-0.295);
+    createWheel(0.295);
+
+    // Rueda loca trasera de apoyo con soporte metálico conectado al chasis inferior
+    const casterGroup = new THREE.Group();
+    casterGroup.position.set(0, 0, -0.36);
+    p10.add(casterGroup);
+
+    const casterPlate = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.014, 0.095), matAluminum);
+    casterPlate.position.set(0, 0.208, 0);
+    casterPlate.castShadow = true;
+    casterGroup.add(casterPlate);
+
+    const boltGeo = new THREE.CylinderGeometry(0.006, 0.006, 0.008, 10);
+    [[-0.032, -0.032], [0.032, -0.032], [-0.032, 0.032], [0.032, 0.032]].forEach(([bx, bz]) => {
+      const bolt = new THREE.Mesh(boltGeo, matDarkPanel);
+      bolt.position.set(bx, 0.199, bz);
+      casterGroup.add(bolt);
+    });
+
+    const casterStem = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.085, 16), matAluminum);
+    casterStem.position.set(0, 0.162, 0);
+    casterStem.castShadow = true;
+    casterGroup.add(casterStem);
+
+    const forkCrown = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.016, 0.036), matAluminum);
+    forkCrown.position.set(0, 0.118, 0);
+    forkCrown.castShadow = true;
+    casterGroup.add(forkCrown);
+
+    [-0.025, 0.025].forEach((fx) => {
+      const forkArm = new THREE.Mesh(new THREE.BoxGeometry(0.010, 0.078, 0.026), matAluminum);
+      forkArm.position.set(fx, 0.078, 0);
+      forkArm.castShadow = true;
+      casterGroup.add(forkArm);
+    });
+
+    const casterAxle = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.064, 12), matDarkPanel);
+    casterAxle.rotation.z = Math.PI / 2;
+    casterAxle.position.set(0, 0.045, 0);
+    casterGroup.add(casterAxle);
+
+    const caster = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.035, 16), matRubber);
+    caster.rotation.z = Math.PI / 2;
+    caster.position.set(0, 0.045, 0);
+    caster.castShadow = true;
+    casterGroup.add(caster);
+
+    // --- PIEZA 11: Unidad de cómputo embebida y conectividad IoT ---
+    const p11 = registerPart(11);
+    const pcBox = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.09, 0.18), matDarkPanel);
+    pcBox.position.set(0.06, 0.62, 0.36);
+    p11.add(pcBox);
+    for (let i = 0; i < 5; i++) {
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.025, 0.012), matAluminum);
+      fin.position.set(0.06, 0.68, 0.30 + i * 0.028);
+      p11.add(fin);
+    }
+    const pcLed = new THREE.Mesh(
+      new THREE.SphereGeometry(0.012, 12, 12),
+      new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x22c55e, emissiveIntensity: 1.8 })
+    );
+    pcLed.position.set(0.16, 0.63, 0.455);
+    p11.add(pcLed);
+    const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.008, 0.16, 10), matDarkPanel);
+    antenna.position.set(0.16, 0.74, 0.30);
+    p11.add(antenna);
+
+    // --- PIEZA 12: Batería de litio LiFePO4 y contactos de carga ---
+    const p12 = registerPart(12);
+    const batBox = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.14, 0.36),
+      new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.4, metalness: 0.2 })
+    );
+    batBox.position.set(0, 0.31, -0.14);
+    p12.add(batBox);
+
+    const batLabel = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.24, 0.08),
+      new THREE.MeshBasicMaterial({ map: createLabelCanvas('LiFePO4 48V', '#115e59', '#f8fafc', 256, 96, 36) })
+    );
+    batLabel.position.set(0, 0.32, 0.042);
+    p12.add(batLabel);
+
+    // Contactos metálicos traseros inferiores
+    [-0.08, 0.08].forEach((cx) => {
+      const contact = new THREE.Mesh(
+        new THREE.BoxGeometry(0.045, 0.025, 0.02),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9, roughness: 0.2 })
+      );
+      contact.position.set(cx, 0.26, -0.525);
+      p12.add(contact);
+    });
+
+    // Clonar materiales por malla para que el resaltado de una pieza no se quede pegado en otras
+    const dynamicSharedMats = new Set([matLedStrip, matUltraLed, matLockLed]);
+    const orangeShellMaterials = [];
+    Object.values(partGroups).forEach((g) => {
+      g.traverse((obj) => {
+        if (obj.isMesh && obj.material && !dynamicSharedMats.has(obj.material)) {
+          const isOrange = obj.material === matOrangeShell;
+          obj.material = obj.material.clone();
+          if (isOrange) orangeShellMaterials.push(obj.material);
+          if (obj.material.emissive) {
+            obj.userData.origEmissive = obj.material.emissive.getHex();
+          }
+        }
+      });
+    });
+
+    // =========================================================================
+    // 6. ESTADO DE SIMULACIÓN Y CONTROLADORES
+    // =========================================================================
+    const state = {
+      driving: false,
+      direction: 1,
+      speed: 0,
+      maxSpeed: 1.0,
+      obstacleActive: false,
+      obstacleDetected: false,
+      avoidPhase: 'idle', // 'idle' | 'recalculating' | 'evading'
+      avoidTimer: 0,
+      avoidWaypoints: [],
+      avoidIndex: 0,
+      authGranted: false,
+      authMethod: '',
+      authAlertTimer: 0,
+      lidOpen: false,
+      lidAngle: 0,
+      luggageLoaded: false,
+      luggagePhase: 'idle', // 'idle' | 'loading_open' | 'loading_drop' | 'loading_close' | 'unloading_open' | 'unloading_lift' | 'unloading_close'
+      luggageY: 1.55,
+      deliveryPhase: 'idle', // 'idle' | 'to_room' | 'door_open' | 'guest_walk_to_panel' | 'guest_auth' | 'guest_walk_to_side' | 'guest_grab' | 'guest_walk_back' | 'door_close' | 'robot_return'
+      deliveryTimer: 0,
+      theftPhase: 'idle', // 'idle' | 'approach' | 'pry' | 'flee' | 'cooldown'
+      theftTimer: 0,
+      theftWalkPhase: 0,
+      theftAlarm: false,
+      chargePhase: 'idle', // 'idle' | 'turn_to_dock_z' | 'to_dock_z' | 'turn_for_dock' | 'backing_in' | 'charging' | 'undocking' | 'turn_back' | 'return_center'
+      chargeTimer: 0,
+      lastChargeScreenPct: -1,
+      doorAngle: 0,
+      guestWalkPhase: 0,
+      estop: false,
+      estopRecoil: 0,
+      explodeTarget: 0,
+      explodeCurrent: 0,
+      xray: false,
+      showLabels: true,
+      selectedPartId: null,
+      battery: 94.0
+    };
+
+    // Referencias DOM
+    const elState = document.getElementById('tel-state');
+    const elSpeed = document.getElementById('tel-speed');
+    const elBattery = document.getElementById('tel-battery');
+    const elLid = document.getElementById('tel-lid');
+    const elLuggage = document.getElementById('tel-luggage');
+    const elDot = document.getElementById('status-dot');
+
+    const elAlert = document.getElementById('security-alert');
+    const elAlertIcon = document.getElementById('alert-icon');
+    const elAlertTitle = document.getElementById('alert-title');
+    const elAlertMsg = document.getElementById('alert-msg');
+    const elAuthBadge = document.getElementById('auth-badge');
+    const pinInput = document.getElementById('pin-input');
+    const btnPinOk = document.getElementById('btn-pin-ok');
+    const btnRfid = document.getElementById('btn-rfid');
+    const btnDelivery = document.getElementById('btn-delivery');
+    const btnTheft = document.getElementById('btn-theft');
+    const btnCharge = document.getElementById('btn-charge');
+
+    const btnLuggage = document.getElementById('btn-luggage');
+    const btnDrive = document.getElementById('btn-drive');
+    const btnObstacle = document.getElementById('btn-obstacle');
+    const btnLid = document.getElementById('btn-lid');
+    const btnEstop = document.getElementById('btn-estop');
+    const explodeSlider = document.getElementById('explode-slider');
+    const explodeVal = document.getElementById('explode-val');
+    const btnExplodeToggle = document.getElementById('btn-explode-toggle');
+    const chkXray = document.getElementById('chk-xray');
+    const chkLabels = document.getElementById('chk-labels');
+
+    let alertHideTimeout = null;
+    function showSecurityAlert(title, message, type = 'error') {
+      elAlertTitle.textContent = title;
+      elAlertMsg.textContent = message;
+      elAlertIcon.textContent = type === 'success' ? '✅' : '🚨';
+      elAlert.classList.toggle('success', type === 'success');
+      elAlert.classList.add('show');
+      if (alertHideTimeout) clearTimeout(alertHideTimeout);
+      alertHideTimeout = setTimeout(() => {
+        elAlert.classList.remove('show');
+      }, 4200);
+    }
+
+    document.getElementById('alert-close').addEventListener('click', () => {
+      elAlert.classList.remove('show');
+    });
+
+    function grantAuth(method) {
+      state.authGranted = true;
+      state.authMethod = method;
+      state.authAlertTimer = 0;
+      showSecurityAlert(
+        `Acceso autorizado (${method})`,
+        'Credencial verificada correctamente. Ya puede abrir el maletero de HotelBot.',
+        'success'
+      );
+      syncUIState();
+    }
+
+    function denyAuthAlert() {
+      state.authAlertTimer = 2.0;
+      showSecurityAlert(
+        'Alerta de seguridad: Maletero bloqueado',
+        'No puede abrir el maletero sin ingresar el PIN (5050) o acercar la Tarjeta RFID.',
+        'error'
+      );
+      updateScreenDisplay('ACCESO DENEGADO', 'Ingrese PIN (5050) o Tarjeta RFID', '#ef4444');
+    }
+
+    btnPinOk.addEventListener('click', () => {
+      if (state.estop) return;
+      const val = pinInput.value.trim();
+      if (val === '5050') {
+        pinInput.value = '';
+        grantAuth('PIN 5050');
+      } else {
+        state.authAlertTimer = 2.0;
+        showSecurityAlert(
+          'PIN incorrecto',
+          'El código ingresado no es válido. Use el PIN de prueba 5050 o la Tarjeta RFID.',
+          'error'
+        );
+        updateScreenDisplay('PIN INCORRECTO', 'Intente nuevamente (PIN: 5050)', '#ef4444');
+      }
+    });
+
+    pinInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') btnPinOk.click();
+    });
+
+    btnRfid.addEventListener('click', () => {
+      if (state.estop) return;
+      grantAuth('Tarjeta RFID');
+    });
+
+    function setLedColor(hex) {
+      matLedStrip.color.setHex(hex);
+      matLedStrip.emissive.setHex(hex);
+      const css = '#' + hex.toString(16).padStart(6, '0');
+      elDot.style.background = css;
+      elDot.style.boxShadow = `0 0 10px ${css}`;
+    }
+
+    function syncUIState() {
+      if (state.estop) {
+        elState.textContent = 'PARADA EMERGENCIA';
+        btnEstop.classList.add('active-estop');
+        btnEstop.textContent = '✅ Restablecer sistema (E-Stop)';
+        btnDrive.textContent = '▶ Simular Recorrido y Evasión';
+        matLockLed.color.setHex(0xef4444);
+        matLockLed.emissive.setHex(0xef4444);
+        updateScreenDisplay('PARADA DE EMERGENCIA', 'Motores bloqueados · Pulse E-Stop', '#ef4444');
+        return;
+      }
+
+      btnEstop.classList.remove('active-estop');
+      btnEstop.textContent = '🛑 PARADA DE EMERGENCIA (E-STOP)';
+
+      // Badge de autenticación PIN / RFID
+      if (state.authGranted) {
+        elAuthBadge.classList.add('unlocked');
+        elAuthBadge.textContent = `🔓 Autorizado (${state.authMethod})`;
+      } else {
+        elAuthBadge.classList.remove('unlocked');
+        elAuthBadge.textContent = '🔒 Bloqueado · Requiere PIN o RFID';
+      }
+
+      btnDelivery.textContent = state.deliveryPhase !== 'idle'
+        ? '⏳ Entrega en curso (Hab. 505)...'
+        : '🛎️ Simular Entrega a Huésped (Hab. 505)';
+
+      btnTheft.textContent = state.theftPhase !== 'idle'
+        ? '🚨 Alarma antirrobo activa...'
+        : '🚨 Simular Intento de Robo';
+
+      btnCharge.textContent = state.chargePhase !== 'idle'
+        ? '⚡ Recarga en progreso...'
+        : '🔋 Enviar a Estación de Carga';
+
+      // Estado del botón de maleta
+      if (state.luggagePhase !== 'idle') {
+        btnLuggage.textContent = state.luggagePhase.startsWith('loading')
+          ? '⏳ Cargando maleta...'
+          : '⏳ Retirando maleta...';
+      } else {
+        btnLuggage.textContent = state.luggageLoaded
+          ? '📤 Retirar maleta (Entrega huésped)'
+          : '🧳 Cargar maleta en bodega';
+      }
+
+      elLuggage.textContent = state.luggageLoaded ? 'Asegurada (RFID)' : 'Vacía';
+
+      if (state.luggagePhase !== 'idle') {
+        elState.textContent = state.luggagePhase.startsWith('loading') ? 'Cargando equipaje' : 'Entregando equipaje';
+        elLid.textContent = state.lidOpen ? 'Abierta' : 'Cerrando';
+        setLedColor(0x38bdf8);
+        matLockLed.color.setHex(0x38bdf8);
+        matLockLed.emissive.setHex(0x38bdf8);
+        updateScreenDisplay(
+          state.luggagePhase.startsWith('loading') ? 'CARGANDO MALETA' : 'RETIRANDO MALETA',
+          'Bodega interna segura · RFID/PIN',
+          '#38bdf8'
+        );
+      } else if (state.lidOpen) {
+        elState.textContent = 'Bodega abierta';
+        elLid.textContent = 'Abierta';
+        btnLid.textContent = '🔒 Cerrar Tapa (Bloquear RFID)';
+        setLedColor(0x38bdf8);
+        matLockLed.color.setHex(0x38bdf8);
+        matLockLed.emissive.setHex(0x38bdf8);
+        updateScreenDisplay('BODEGA ABIERTA', 'Retire o deposite el equipaje', '#38bdf8');
+      } else {
+        elLid.textContent = state.authGranted ? 'Desbloqueada' : 'Bloqueada (RFID)';
+        btnLid.textContent = state.authGranted ? '🔓 Abrir Tapa (Autorizado)' : '🔓 Abrir / Cerrar Tapa (PIN/RFID)';
+        matLockLed.color.setHex(state.authGranted ? 0x38bdf8 : 0x22c55e);
+        matLockLed.emissive.setHex(state.authGranted ? 0x38bdf8 : 0x22c55e);
+
+        if (state.avoidPhase === 'recalculating') {
+          elState.textContent = 'Recalculando ruta';
+          setLedColor(0xf59e0b);
+          updateScreenDisplay('OBSTÁCULO DETECTADO', 'Calculando ruta alterna SLAM...', '#f59e0b');
+        } else if (state.avoidPhase === 'evading') {
+          elState.textContent = 'Evadiendo obstáculo';
+          setLedColor(0x38bdf8);
+          updateScreenDisplay('RUTA ALTERNA SLAM', 'Esquivando obstáculo · 0.65 m/s', '#38bdf8');
+        } else if (state.obstacleDetected) {
+          elState.textContent = 'Obstáculo detectado';
+          setLedColor(0xf59e0b);
+          updateScreenDisplay('OBSTÁCULO DETECTADO', 'Frenado preventivo activo', '#f59e0b');
+        } else if (state.driving) {
+          elState.textContent = state.luggageLoaded ? 'En ruta (Asegurada)' : 'En ruta';
+          setLedColor(0x22c55e);
+          updateScreenDisplay(
+            'EN RUTA',
+            state.luggageLoaded ? 'Maleta asegurada con RFID/PIN' : 'Navegación SLAM · Máx 1.0 m/s',
+            '#22c55e'
+          );
+        } else {
+          elState.textContent = state.luggageLoaded ? 'Asegurada con RFID/PIN' : 'En espera';
+          setLedColor(0x22c55e);
+          updateScreenDisplay(
+            state.luggageLoaded ? 'ASEGURADA RFID/PIN' : 'EN ESPERA',
+            state.luggageLoaded ? 'Maleta protegida dentro de bodega' : 'Ingrese PIN / Tarjeta RFID',
+            '#22c55e'
+          );
+        }
+      }
+
+      btnDrive.textContent = state.driving ? '⏸ Pausar recorrido' : '▶ Simular Recorrido y Evasión';
+      btnObstacle.textContent = state.obstacleActive ? '🧹 Quitar obstáculo del pasillo' : '🚧 Colocar obstáculo en pasillo';
+    }
+
+    // Eventos de simulación
+    btnDelivery.addEventListener('click', () => {
+      if (state.estop || state.deliveryPhase !== 'idle' || state.luggagePhase !== 'idle' || state.theftPhase !== 'idle' || state.chargePhase !== 'idle') return;
+      if (state.explodeTarget > 0) setExplode(0);
+
+      // Asegurar maleta dentro y tapa cerrada antes de partir hacia Hab. 505
+      state.luggageLoaded = true;
+      suitcaseGroup.visible = true;
+      suitcaseGroup.position.y = 0.635;
+      state.lidOpen = false;
+      state.authGranted = false;
+      state.driving = false;
+      state.direction = 1;
+      guestSuitcase.visible = false;
+      guestGroup.position.set(0, 0, 4.35);
+      guestGroup.rotation.y = Math.PI;
+      state.deliveryPhase = 'to_room';
+      state.deliveryTimer = 0;
+
+      // Encuadrar cámara para ver el panel frontal, el costado y la puerta de la Habitación 505
+      moveCameraTo(new THREE.Vector3(2.35, 1.80, 1.50), new THREE.Vector3(0.05, 0.78, 2.55));
+      showSecurityAlert('Entrega iniciada', 'HotelBot se dirige con la maleta asegurada hacia la Habitación 505.', 'success');
+      syncUIState();
+    });
+
+    btnTheft.addEventListener('click', () => {
+      if (state.estop || state.deliveryPhase !== 'idle' || state.luggagePhase !== 'idle' || state.theftPhase !== 'idle' || state.chargePhase !== 'idle') return;
+      if (state.explodeTarget > 0) setExplode(0);
+
+      // Colocar HotelBot en el pasillo con la maleta cerrada y bloqueada
+      state.driving = false;
+      state.speed = 0;
+      state.lidOpen = false;
+      state.authGranted = false;
+      state.luggageLoaded = true;
+      state.avoidPhase = 'idle';
+      altPathLine.visible = false;
+      suitcaseGroup.visible = true;
+      suitcaseGroup.position.y = 0.635;
+      robotRoot.position.set(0, 0, 0.15);
+      robotRoot.rotation.y = 0;
+
+      // Aparecer al intruso acercándose desde el pasillo
+      intruderGroup.visible = true;
+      intruderGroup.position.set(-0.95, 0, 1.65);
+      intrLeftArmPivot.rotation.x = 0;
+      intrRightArmPivot.rotation.x = 0;
+      state.theftPhase = 'approach';
+      state.theftTimer = 0;
+      state.theftAlarm = false;
+
+      moveCameraTo(new THREE.Vector3(-2.15, 1.55, 1.75), new THREE.Vector3(-0.15, 0.78, 0.15));
+      showSecurityAlert('Simulación de seguridad', 'Un sujeto no autorizado se aproxima al maletero de HotelBot...', 'error');
+      syncUIState();
+    });
+
+    btnCharge.addEventListener('click', () => {
+      if (state.estop || state.deliveryPhase !== 'idle' || state.luggagePhase !== 'idle' || state.theftPhase !== 'idle' || state.chargePhase !== 'idle') return;
+      if (state.explodeTarget > 0) setExplode(0);
+
+      state.driving = false;
+      state.speed = 0;
+      state.lidOpen = false;
+      state.authGranted = false;
+      state.avoidPhase = 'idle';
+      altPathLine.visible = false;
+
+      // Simular nivel bajo de batería si estaba casi llena para apreciar la recarga hasta 100%
+      if (state.battery > 35) state.battery = 24;
+      state.lastChargeScreenPct = -1;
+      state.chargePhase = 'turn_to_dock_z';
+      state.chargeTimer = 0;
+
+      moveCameraTo(new THREE.Vector3(1.15, 1.55, 0.10), new THREE.Vector3(-0.85, 0.55, -1.65));
+      showSecurityAlert(
+        'Batería baja detectada',
+        'HotelBot inicia retorno autónomo hacia la estación de carga lateral.',
+        'success'
+      );
+      elState.textContent = 'Yendo a estación';
+      updateScreenDisplay('BATERÍA BAJA', 'Retornando a estación de carga...', '#f59e0b');
+      syncUIState();
+    });
+
+    btnLuggage.addEventListener('click', () => {
+      if (state.estop || state.luggagePhase !== 'idle' || state.deliveryPhase !== 'idle' || state.theftPhase !== 'idle' || state.chargePhase !== 'idle') return;
+      if (!state.authGranted && !state.lidOpen) {
+        denyAuthAlert();
+        return;
+      }
+      state.driving = false;
+      if (state.explodeTarget > 0) setExplode(0);
+
+      if (!state.luggageLoaded) {
+        state.lidOpen = true;
+        state.luggagePhase = 'loading_open';
+      } else {
+        state.lidOpen = true;
+        state.luggagePhase = 'unloading_open';
+      }
+      syncUIState();
+    });
+
+    btnDrive.addEventListener('click', () => {
+      if (state.estop || state.luggagePhase !== 'idle' || state.deliveryPhase !== 'idle' || state.theftPhase !== 'idle' || state.chargePhase !== 'idle') return;
+      if (state.lidOpen) {
+        state.lidOpen = false;
+        state.authGranted = false;
+      }
+      state.driving = !state.driving;
+      syncUIState();
+    });
+
+    btnLid.addEventListener('click', () => {
+      if (state.estop || state.luggagePhase !== 'idle' || state.deliveryPhase !== 'idle' || state.theftPhase !== 'idle' || state.chargePhase !== 'idle') return;
+      if (!state.lidOpen) {
+        if (!state.authGranted) {
+          denyAuthAlert();
+          return;
+        }
+        state.driving = false;
+        state.lidOpen = true;
+      } else {
+        state.lidOpen = false;
+        state.authGranted = false; // Re-bloqueo automático al cerrar la tapa
+      }
+      syncUIState();
+    });
+
+    btnObstacle.addEventListener('click', () => {
+      state.obstacleActive = !state.obstacleActive;
+      obstacleGroup.visible = state.obstacleActive;
+      if (!state.obstacleActive) {
+        state.obstacleDetected = false;
+        state.avoidPhase = 'idle';
+        altPathLine.visible = false;
+      }
+      syncUIState();
+    });
+
+    function toggleEstop() {
+      state.estop = !state.estop;
+      if (state.estop) {
+        state.driving = false;
+        state.speed = 0;
+        state.estopRecoil = 1.0; // Activa sacudida de frenado mecánico de emergencia
+        state.luggagePhase = 'idle';
+        state.deliveryPhase = 'idle';
+        state.theftPhase = 'idle';
+        state.theftAlarm = false;
+        state.chargePhase = 'idle';
+        chargePadGlow.visible = false;
+        chargeBeam.visible = false;
+        state.avoidPhase = 'idle';
+        altPathLine.visible = false;
+        intruderGroup.visible = false;
+        estopRing.visible = true;
+        estopPulseRing.visible = true;
+        showSecurityAlert(
+          '🛑 PARADA DE EMERGENCIA (E-STOP)',
+          'Corte inmediato de alimentación a motores, frenos electromecánicos bloqueados y alerta enviada a recepción.',
+          'error'
+        );
+      } else {
+        state.estopRecoil = 0;
+        robotRoot.rotation.x = 0;
+        estopRing.visible = false;
+        estopPulseRing.visible = false;
+        showSecurityAlert(
+          'Sistema restablecido',
+          'Botón E-STOP liberado. Los motores y sensores de HotelBot vuelven a estar operativos.',
+          'success'
+        );
+      }
+      syncUIState();
+    }
+    btnEstop.addEventListener('click', toggleEstop);
+
+    // Vista explotada
+    function setExplode(percent) {
+      const p = Math.max(0, Math.min(100, percent));
+      state.explodeTarget = p / 100;
+      explodeSlider.value = p;
+      explodeVal.textContent = `${Math.round(p)}%`;
+      btnExplodeToggle.textContent = p > 50 ? '🔧 Ensamblar robot (0%)' : '💥 Explotar piezas (100%)';
+    }
+
+    explodeSlider.addEventListener('input', (e) => setExplode(Number(e.target.value)));
+    btnExplodeToggle.addEventListener('click', () => setExplode(state.explodeTarget > 0.5 ? 0 : 100));
+
+    // Rayos X
+    chkXray.addEventListener('change', (e) => {
+      state.xray = e.target.checked;
+      orangeShellMaterials.forEach((m) => {
+        m.transparent = state.xray;
+        m.opacity = state.xray ? 0.24 : 1.0;
+        m.needsUpdate = true;
+      });
+    });
+
+    // Etiquetas 1-12
+    chkLabels.addEventListener('change', (e) => {
+      state.showLabels = e.target.checked;
+      document.getElementById('labels-layer').style.display = state.showLabels ? 'block' : 'none';
+    });
+
+    // =========================================================================
+    // 7. INTERFAZ DE PESTAÑAS, PANEL COLAPSABLE E INSPECTOR DE 12 PIEZAS
+    // =========================================================================
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.tab-section').forEach((s) => s.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
+      });
+    });
+
+    const togglePanelBtn = document.getElementById('toggle-panel-btn');
+    const togglePanelText = document.getElementById('toggle-panel-text');
+    togglePanelBtn.addEventListener('click', () => {
+      const hidden = document.body.classList.toggle('panel-hidden');
+      togglePanelText.textContent = hidden ? 'Mostrar panel' : 'Ocultar panel';
+    });
+
+    // Crear lista de 12 piezas y pines flotantes
+    const partsListEl = document.getElementById('parts-list');
+    const labelsLayer = document.getElementById('labels-layer');
+    const pinElements = {};
+
+    const inspectorCard = document.getElementById('inspector-card');
+    const inspNum = document.getElementById('insp-num');
+    const inspName = document.getElementById('insp-name');
+    const inspMat = document.getElementById('insp-mat');
+    const inspFunc = document.getElementById('insp-func');
+    const inspPhase = document.getElementById('insp-phase');
+
+    function highlightPart(id) {
+      // Limpiar resaltado previo en todas las piezas
+      Object.values(partGroups).forEach((g) => {
+        g.traverse((obj) => {
+          if (obj.isMesh && obj.material && obj.material.emissive && obj.userData.origEmissive !== undefined) {
+            obj.material.emissive.setHex(obj.userData.origEmissive);
+          }
+        });
+      });
+
+      document.querySelectorAll('.part-item').forEach((el) => el.classList.remove('active'));
+      Object.values(pinElements).forEach((el) => el.classList.remove('active'));
+
+      state.selectedPartId = id;
+      if (!id) {
+        inspectorCard.classList.remove('visible');
+        return;
+      }
+
+      const data = PARTS_DATA.find((p) => p.id === id);
+      if (!data) return;
+
+      // Resaltar únicamente la pieza seleccionada en 3D
+      const group = partGroups[id];
+      if (group) {
+        group.traverse((obj) => {
+          if (obj.isMesh && obj.material && obj.material.emissive && obj.userData.origEmissive !== undefined) {
+            obj.material.emissive.setHex(0x1d4ed8);
+          }
+        });
+      }
+
+      const listBtn = partsListEl.querySelector(`[data-part-id="${id}"]`);
+      if (listBtn) listBtn.classList.add('active');
+      if (pinElements[id]) pinElements[id].classList.add('active');
+
+      inspNum.textContent = `Pieza #${data.id}`;
+      inspName.textContent = data.name;
+      inspMat.textContent = data.material;
+      inspFunc.textContent = data.func;
+      inspPhase.textContent = data.phase;
+      inspectorCard.classList.add('visible');
+    }
+
+    document.getElementById('insp-close').addEventListener('click', () => highlightPart(null));
+
+    PARTS_DATA.forEach((p) => {
+      // Elemento en lista lateral
+      const btn = document.createElement('button');
+      btn.className = 'part-item';
+      btn.dataset.partId = p.id;
+      btn.innerHTML = `<span class="part-num">${p.id}</span><span class="part-name">${p.name}</span>`;
+      btn.addEventListener('click', () => {
+        highlightPart(state.selectedPartId === p.id ? null : p.id);
+      });
+      partsListEl.appendChild(btn);
+
+      // Pin numerado flotante 3D -> 2D
+      const pin = document.createElement('button');
+      pin.className = 'pin-label';
+      pin.textContent = p.id;
+      pin.title = `${p.id}. ${p.name}`;
+      pin.addEventListener('click', (e) => {
+        e.stopPropagation();
+        highlightPart(state.selectedPartId === p.id ? null : p.id);
+      });
+      labelsLayer.appendChild(pin);
+      pinElements[p.id] = pin;
+    });
+
+    // =========================================================================
+    // 8. VISTAS RÁPIDAS DE CÁMARA (PARA CAPTURAS DEL REPORTE PDF)
+    // =========================================================================
+    let camAnim = null;
+    function moveCameraTo(pos, target) {
+      camAnim = {
+        startPos: camera.position.clone(),
+        endPos: pos.clone(),
+        startTarget: controls.target.clone(),
+        endTarget: target.clone(),
+        t: 0
+      };
+    }
+
+    document.querySelectorAll('[data-cam]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const rz = robotRoot.position.z;
+        const rx = robotRoot.position.x;
+        const mode = btn.dataset.cam;
+        if (mode === 'iso') {
+          setExplode(0);
+          moveCameraTo(new THREE.Vector3(rx + 2.15, 1.55, rz + 2.35), new THREE.Vector3(rx, 0.62, rz));
+        } else if (mode === 'front') {
+          setExplode(0);
+          moveCameraTo(new THREE.Vector3(rx, 0.78, rz + 2.55), new THREE.Vector3(rx, 0.62, rz));
+        } else if (mode === 'side') {
+          setExplode(0);
+          moveCameraTo(new THREE.Vector3(rx + 2.65, 0.78, rz), new THREE.Vector3(rx, 0.62, rz));
+        } else if (mode === 'back') {
+          setExplode(0);
+          moveCameraTo(new THREE.Vector3(rx, 0.78, rz - 2.55), new THREE.Vector3(rx, 0.62, rz));
+        } else if (mode === 'top') {
+          setExplode(0);
+          moveCameraTo(new THREE.Vector3(rx, 3.05, rz + 0.15), new THREE.Vector3(rx, 0.55, rz));
+        } else if (mode === 'exploded') {
+          setExplode(100);
+          moveCameraTo(new THREE.Vector3(rx + 2.95, 2.05, rz + 2.95), new THREE.Vector3(rx, 0.92, rz));
+        }
+      });
+    });
+
+    // Raycaster para activar E-Stop haciendo clic directo en el botón rojo 3D
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    renderer.domElement.addEventListener('click', (event) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(clickableMeshes, false);
+      if (hits.length > 0 && hits[0].object.userData.isEstop) {
+        toggleEstop();
+      }
+    });
+
+    // =========================================================================
+    // 9. BUCLE DE ANIMACIÓN Y SIMULACIÓN
+    // =========================================================================
+    const clock = new THREE.Clock();
+    const projVec = new THREE.Vector3();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.getElapsedTime();
+
+      // 1. Rotación continua del sensor LiDAR 360°
+      if (!state.estop) {
+        lidarTurret.rotation.y += dt * 4.5;
+        laserBeam.visible = true;
+      } else {
+        laserBeam.visible = false;
+      }
+
+      // 2. Parpadeo LED para E-Stop, alarma de robo o acceso denegado
+      if (state.estop) {
+        const blink = Math.sin(elapsed * 10) > 0;
+        setLedColor(blink ? 0xef4444 : 0x7f1d1d);
+
+        // Hundimiento físico del botón rojo 3D E-Stop y brillo pulsante
+        estopCap.position.y += (0.966 - estopCap.position.y) * Math.min(1, dt * 14);
+        if (estopCap.material && estopCap.material.emissive) {
+          estopCap.material.emissive.setHex(0xef4444);
+          estopCap.material.emissiveIntensity = blink ? 1.4 : 0.35;
+        }
+
+        // Sacudida breve de frenado brusco de emergencia
+        if (state.estopRecoil > 0) {
+          state.estopRecoil = Math.max(0, state.estopRecoil - dt * 2.2);
+          robotRoot.rotation.x = Math.sin(state.estopRecoil * Math.PI * 3.5) * 0.045 * state.estopRecoil;
+        } else {
+          robotRoot.rotation.x = 0;
+        }
+
+        // Onda expansiva roja de seguridad en el suelo alrededor del robot
+        const wave = (elapsed * 1.6) % 1;
+        estopPulseRing.scale.setScalar(1 + wave * 0.55);
+        estopPulseMat.opacity = (1 - wave) * 0.75;
+        estopRingMat.opacity = 0.55 + Math.abs(Math.sin(elapsed * 8)) * 0.35;
+      } else {
+        // Liberar botón físico E-Stop hacia arriba
+        estopCap.position.y += (0.982 - estopCap.position.y) * Math.min(1, dt * 10);
+        if (estopCap.material && estopCap.material.emissive && state.selectedPartId !== 8) {
+          estopCap.material.emissive.setHex(0x7f1d1d);
+          estopCap.material.emissiveIntensity = 0.4;
+        }
+        robotRoot.rotation.x += (0 - robotRoot.rotation.x) * Math.min(1, dt * 8);
+
+        if (state.theftAlarm) {
+          setLedColor(Math.sin(elapsed * 18) > 0 ? 0xef4444 : 0xf59e0b);
+        } else if (state.authAlertTimer > 0) {
+          state.authAlertTimer -= dt;
+          setLedColor(Math.sin(elapsed * 16) > 0 ? 0xef4444 : 0x7f1d1d);
+          if (state.authAlertTimer <= 0) {
+            state.authAlertTimer = 0;
+            syncUIState();
+          }
+        }
+      }
+
+      // 3. Simulación de recorrido, entrega a Hab. 505 y evasión con ruta alterna SLAM
+      let targetSpeed = 0;
+      const autoDrivingForward = state.deliveryPhase === 'to_room';
+      const autoDrivingBack = state.deliveryPhase === 'robot_return';
+      const isMovingMode = (state.driving || autoDrivingForward || autoDrivingBack) && !state.estop && !state.lidOpen;
+
+      if (isMovingMode) {
+        if (autoDrivingForward) state.direction = 1;
+        if (autoDrivingBack) state.direction = -1;
+
+        const obsZ = obstacleGroup.position.z;
+        const distAhead = (obsZ - robotRoot.position.z) * state.direction;
+        const obsInFront =
+          state.obstacleActive &&
+          state.avoidPhase === 'idle' &&
+          Math.abs(robotRoot.position.x) < 0.42 &&
+          distAhead > 0.35 &&
+          distAhead < 1.05;
+
+        if (obsInFront) {
+          // Detectar obstáculo y comenzar recálculo de ruta alterna SLAM
+          state.avoidPhase = 'recalculating';
+          state.avoidTimer = 0;
+          state.obstacleDetected = true;
+          const laneX = state.direction === 1 ? 0.64 : -0.64;
+          const d = state.direction;
+          state.avoidWaypoints = [
+            new THREE.Vector3(laneX, 0, obsZ - 0.40 * d),
+            new THREE.Vector3(laneX, 0, obsZ + 0.56 * d),
+            new THREE.Vector3(0, 0, Math.max(-2.0, Math.min(2.02, obsZ + 0.90 * d)))
+          ];
+          state.avoidIndex = 0;
+
+          // Dibujar ruta alterna brillante sobre el piso del pasillo
+          const curvePts = [
+            new THREE.Vector3(robotRoot.position.x, 0.03, robotRoot.position.z),
+            ...state.avoidWaypoints.map((wp) => new THREE.Vector3(wp.x, 0.03, wp.z))
+          ];
+          const curve = new THREE.CatmullRomCurve3(curvePts);
+          altPathLine.geometry.dispose();
+          altPathLine.geometry = new THREE.BufferGeometry().setFromPoints(curve.getPoints(28));
+          altPathLine.visible = true;
+
+          showSecurityAlert(
+            'Obstáculo detectado por LiDAR',
+            'HotelBot frena preventivamente y traza una ruta alterna SLAM para esquivarlo.',
+            'success'
+          );
+          syncUIState();
+        }
+
+        if (state.avoidPhase === 'recalculating') {
+          targetSpeed = 0;
+          state.avoidTimer += dt;
+          matUltraLed.emissive.setHex(0xf59e0b);
+          matUltraLed.emissiveIntensity = 1.2 + Math.sin(elapsed * 14) * 0.6;
+          if (state.avoidTimer >= 0.75) {
+            state.avoidPhase = 'evading';
+            syncUIState();
+          }
+        } else if (state.avoidPhase === 'evading') {
+          targetSpeed = 0.65; // Velocidad reducida de seguridad al esquivar
+          matUltraLed.emissive.setHex(0x38bdf8);
+          matUltraLed.emissiveIntensity = 1.2;
+        } else {
+          targetSpeed = state.maxSpeed;
+          if (state.obstacleDetected) {
+            state.obstacleDetected = false;
+            syncUIState();
+          }
+          matUltraLed.emissive.setHex(0x38bdf8);
+          matUltraLed.emissiveIntensity = 0.4;
+        }
+      } else {
+        if (state.obstacleDetected && !state.obstacleActive) {
+          state.obstacleDetected = false;
+          syncUIState();
+        }
+        matUltraLed.emissive.setHex(0x38bdf8);
+        matUltraLed.emissiveIntensity = 0.4;
+      }
+
+      // Aceleración/frenado suave (solo fuera de la secuencia de recarga)
+      if (state.chargePhase === 'idle') {
+        state.speed += (targetSpeed - state.speed) * Math.min(1, dt * 5.5);
+        if (state.speed < 0.005) state.speed = 0;
+      }
+
+      if (state.speed > 0 && !state.estop && state.chargePhase === 'idle') {
+        const stepDist = state.speed * dt;
+        const wheelDir = state.direction;
+
+        if (state.avoidPhase === 'evading' && state.avoidIndex < state.avoidWaypoints.length) {
+          // Seguir la curva de ruta alterna alrededor del obstáculo
+          const wp = state.avoidWaypoints[state.avoidIndex];
+          const dx = wp.x - robotRoot.position.x;
+          const dz = wp.z - robotRoot.position.z;
+          const dist = Math.hypot(dx, dz);
+
+          if (dist <= stepDist + 0.03) {
+            robotRoot.position.x = wp.x;
+            robotRoot.position.z = wp.z;
+            state.avoidIndex++;
+            if (state.avoidIndex >= state.avoidWaypoints.length) {
+              state.avoidPhase = 'idle';
+              state.obstacleDetected = false;
+              altPathLine.visible = false;
+              syncUIState();
+            }
+          } else {
+            robotRoot.position.x += (dx / dist) * stepDist;
+            robotRoot.position.z += (dz / dist) * stepDist;
+            const steerYaw = Math.atan2(dx, Math.max(0.25, Math.abs(dz))) * 0.55 * state.direction;
+            robotRoot.rotation.y += (steerYaw - robotRoot.rotation.y) * Math.min(1, dt * 7);
+          }
+        } else {
+          // Movimiento lineal centrado en el pasillo
+          robotRoot.position.x += (0 - robotRoot.position.x) * Math.min(1, dt * 5);
+          robotRoot.rotation.y += (0 - robotRoot.rotation.y) * Math.min(1, dt * 7);
+          robotRoot.position.z += stepDist * state.direction;
+        }
+
+        if (state.deliveryPhase === 'to_room') {
+          if (robotRoot.position.z >= 2.05 && state.avoidPhase === 'idle') {
+            robotRoot.position.z = 2.05;
+            robotRoot.position.x = 0;
+            robotRoot.rotation.y = 0;
+            state.speed = 0;
+            state.deliveryPhase = 'door_open';
+            state.deliveryTimer = 0;
+            elState.textContent = 'Llegada a Hab. 505';
+            updateScreenDisplay('HABITACIÓN 505', 'Notificando al huésped...', '#38bdf8');
+          }
+        } else if (state.deliveryPhase === 'robot_return') {
+          if (robotRoot.position.z <= 0 && state.avoidPhase === 'idle') {
+            robotRoot.position.z = 0;
+            robotRoot.position.x = 0;
+            robotRoot.rotation.y = 0;
+            state.speed = 0;
+            state.deliveryPhase = 'idle';
+            showSecurityAlert('Misión finalizada', 'HotelBot regresó a recepción y quedó listo para un nuevo pedido.', 'success');
+            syncUIState();
+          }
+        } else if (state.avoidPhase === 'idle') {
+          // Límites del pasillo en modo recorrido libre (ida y vuelta)
+          if (robotRoot.position.z > 2.05) {
+            robotRoot.position.z = 2.05;
+            state.direction = -1;
+          } else if (robotRoot.position.z < -2.0) {
+            robotRoot.position.z = -2.0;
+            state.direction = 1;
+          }
+        }
+
+        // Rotación de ruedas motrices, eje diferencial y rueda loca
+        const signedStep = stepDist * wheelDir;
+        const wheelAngle = signedStep / 0.115;
+        wheels.forEach((w) => {
+          w.rotation.x += wheelAngle;
+        });
+        diffGearGroup.rotation.x += wheelAngle * 1.5;
+        caster.rotation.x += signedStep / 0.045;
+
+        // Consumo leve de batería en movimiento
+        state.battery = Math.max(20, state.battery - dt * 0.15);
+      } else if (!state.estop && state.avoidPhase === 'idle' && state.chargePhase === 'idle') {
+        robotRoot.rotation.y += (0 - robotRoot.rotation.y) * Math.min(1, dt * 6);
+      }
+
+      // 3D. Animación de acople y recarga automática en la estación lateral
+      if (!state.estop && state.chargePhase !== 'idle') {
+        const dockZ = -1.75;
+        const dockContactX = -1.18;
+
+        const shortestAngleDiff = (target, current) => {
+          let d = (target - current) % (Math.PI * 2);
+          if (d > Math.PI) d -= Math.PI * 2;
+          if (d < -Math.PI) d += Math.PI * 2;
+          return d;
+        };
+
+        const spinWheels = (signedDist) => {
+          const wAngle = signedDist / 0.115;
+          wheels.forEach((w) => { w.rotation.x += wAngle; });
+          diffGearGroup.rotation.x += wAngle * 1.5;
+          caster.rotation.x += signedDist / 0.045;
+        };
+
+        if (state.chargePhase === 'turn_to_dock_z') {
+          const dx = 0 - robotRoot.position.x;
+          const dz = dockZ - robotRoot.position.z;
+          if (Math.hypot(dx, dz) < 0.05) {
+            state.chargePhase = 'turn_for_dock';
+          } else {
+            const targetYaw = Math.atan2(dx, dz);
+            const diff = shortestAngleDiff(targetYaw, robotRoot.rotation.y);
+            state.speed = 0.25;
+            if (Math.abs(diff) < 0.03) {
+              robotRoot.rotation.y = targetYaw;
+              state.speed = 0;
+              state.chargePhase = 'to_dock_z';
+            } else {
+              const rotStep = Math.sign(diff) * Math.min(Math.abs(diff), dt * 2.6);
+              robotRoot.rotation.y += rotStep;
+              wheels[0].rotation.x += rotStep * 2.2;
+              wheels[1].rotation.x -= rotStep * 2.2;
+            }
+          }
+        } else if (state.chargePhase === 'to_dock_z') {
+          // Avanzar DE FRENTE por el pasillo hasta quedar a la altura de la estación
+          const dz = dockZ - robotRoot.position.z;
+          const dx = 0 - robotRoot.position.x;
+          const dist = Math.hypot(dx, dz);
+          const spd = 0.85;
+          state.speed = spd;
+          if (dist < 0.03) {
+            robotRoot.position.set(0, 0, dockZ);
+            state.speed = 0;
+            state.chargePhase = 'turn_for_dock';
+            elState.textContent = 'Alineando acople';
+            updateScreenDisplay('ACOPLE AUTOMÁTICO', 'Alineando contactos traseros...', '#38bdf8');
+          } else {
+            const step = Math.min(dist, spd * dt);
+            const targetYaw = Math.atan2(dx, dz);
+            robotRoot.rotation.y += shortestAngleDiff(targetYaw, robotRoot.rotation.y) * Math.min(1, dt * 8);
+            robotRoot.position.x += (dx / dist) * step;
+            robotRoot.position.z += (dz / dist) * step;
+            spinWheels(step);
+          }
+        } else if (state.chargePhase === 'turn_for_dock') {
+          // Girar por el ángulo más corto para alinear los contactos traseros hacia la estación (-X)
+          const targetYaw = Math.PI / 2;
+          const diff = shortestAngleDiff(targetYaw, robotRoot.rotation.y);
+          state.speed = 0.25;
+          if (Math.abs(diff) < 0.025) {
+            robotRoot.rotation.y = targetYaw;
+            state.speed = 0;
+            state.chargePhase = 'backing_in';
+            elState.textContent = 'Acoplando en base';
+            setLedColor(0x38bdf8);
+          } else {
+            const rotStep = Math.sign(diff) * Math.min(Math.abs(diff), dt * 2.4);
+            robotRoot.rotation.y += rotStep;
+            wheels[0].rotation.x += rotStep * 2.2;
+            wheels[1].rotation.x -= rotStep * 2.2;
+          }
+        } else if (state.chargePhase === 'backing_in') {
+          // Retroceder suavemente hasta hacer contacto eléctrico con la base de carga
+          const dx = dockContactX - robotRoot.position.x;
+          const spd = 0.45;
+          state.speed = spd;
+          if (Math.abs(dx) < 0.02) {
+            robotRoot.position.x = dockContactX;
+            state.speed = 0;
+            state.chargePhase = 'charging';
+            state.chargeTimer = 0;
+            chargePadGlow.visible = true;
+            chargeBeam.visible = true;
+            elState.textContent = 'Cargando batería';
+            showSecurityAlert(
+              'Acoplado a estación de carga',
+              'Contactos LiFePO4 conectados. Iniciando recarga automática hasta el 100%.',
+              'success'
+            );
+          } else {
+            const step = Math.min(Math.abs(dx), spd * dt);
+            robotRoot.position.x += Math.sign(dx) * step;
+            spinWheels(-step); // Reversa hacia el dock
+          }
+        } else if (state.chargePhase === 'charging') {
+          state.speed = 0;
+          const pulse = 0.5 + 0.5 * Math.sin(elapsed * 5.0);
+          chargePadGlow.scale.setScalar(0.95 + pulse * 0.22);
+          chargePadGlowMat.opacity = 0.25 + pulse * 0.55;
+          chargeBeamMat.opacity = 0.35 + pulse * 0.65;
+          dockLedBar.material.emissiveIntensity = 1.2 + pulse * 1.8;
+          setLedColor(pulse > 0.5 ? 0x22c55e : 0x38bdf8);
+
+          if (state.battery < 100) {
+            state.battery = Math.min(100, state.battery + dt * 19.0);
+            const pct = Math.round(state.battery);
+            if (pct !== state.lastChargeScreenPct) {
+              state.lastChargeScreenPct = pct;
+              updateScreenDisplay(`CARGANDO ${pct}%`, 'Batería LiFePO4 48V · Estación Base', '#22c55e');
+            }
+          } else {
+            state.chargeTimer += dt;
+            if (state.lastChargeScreenPct !== 101) {
+              state.lastChargeScreenPct = 101;
+              updateScreenDisplay('CARGA COMPLETA 100%', 'Desacoplando de estación base...', '#22c55e');
+              showSecurityAlert(
+                'Batería al 100%',
+                'Recarga finalizada. HotelBot se desacopla y vuelve al pasillo listo para operar.',
+                'success'
+              );
+            }
+            if (state.chargeTimer >= 1.25) {
+              chargePadGlow.visible = false;
+              chargeBeam.visible = false;
+              dockLedBar.material.emissiveIntensity = 1.4;
+              state.chargePhase = 'undocking';
+              elState.textContent = 'Desacoplando';
+            }
+          }
+        } else if (state.chargePhase === 'undocking') {
+          // Avanzar hacia el centro del pasillo
+          const dx = 0 - robotRoot.position.x;
+          const spd = 0.55;
+          state.speed = spd;
+          if (Math.abs(dx) < 0.025) {
+            robotRoot.position.x = 0;
+            state.speed = 0;
+            state.chargePhase = 'turn_back';
+          } else {
+            const step = Math.min(Math.abs(dx), spd * dt);
+            robotRoot.position.x += Math.sign(dx) * step;
+            spinWheels(step);
+          }
+        } else if (state.chargePhase === 'turn_back') {
+          const diff = shortestAngleDiff(0, robotRoot.rotation.y);
+          state.speed = 0.25;
+          if (Math.abs(diff) < 0.025) {
+            robotRoot.rotation.y = 0;
+            state.speed = 0;
+            state.chargePhase = 'return_center';
+          } else {
+            const rotStep = Math.sign(diff) * Math.min(Math.abs(diff), dt * 2.4);
+            robotRoot.rotation.y += rotStep;
+            wheels[0].rotation.x += rotStep * 2.2;
+            wheels[1].rotation.x -= rotStep * 2.2;
+          }
+        } else if (state.chargePhase === 'return_center') {
+          const dz = 0 - robotRoot.position.z;
+          const spd = 0.85;
+          state.speed = spd;
+          if (Math.abs(dz) < 0.03) {
+            robotRoot.position.set(0, 0, 0);
+            state.speed = 0;
+            state.chargePhase = 'idle';
+            syncUIState();
+          } else {
+            const step = Math.min(Math.abs(dz), spd * dt);
+            robotRoot.position.z += Math.sign(dz) * step;
+            spinWheels(step);
+          }
+        }
+      }
+
+      // 3B. Animación del huésped y puerta de la Habitación 505
+      const doorShouldOpen = [
+        'door_open',
+        'guest_walk_to_panel',
+        'guest_auth',
+        'guest_walk_to_side',
+        'guest_grab',
+        'guest_walk_back'
+      ].includes(state.deliveryPhase);
+      const targetDoorAngle = doorShouldOpen ? -1.45 : 0;
+      state.doorAngle += (targetDoorAngle - state.doorAngle) * Math.min(1, dt * 5.0);
+      doorPivot.rotation.y = state.doorAngle;
+
+      if (!state.estop && state.deliveryPhase !== 'idle') {
+        const moveGuestToward = (tx, tz, speed) => {
+          const dx = tx - guestGroup.position.x;
+          const dz = tz - guestGroup.position.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < 0.035) return true;
+          const step = Math.min(dist, speed * dt);
+          guestGroup.position.x += (dx / dist) * step;
+          guestGroup.position.z += (dz / dist) * step;
+          guestGroup.rotation.y = Math.atan2(dx, dz);
+          state.guestWalkPhase += dt * 9.5;
+          leftLegPivot.rotation.x = Math.sin(state.guestWalkPhase) * 0.55;
+          rightLegPivot.rotation.x = -Math.sin(state.guestWalkPhase) * 0.55;
+          leftArmPivot.rotation.x = -Math.sin(state.guestWalkPhase) * 0.4;
+          rightArmPivot.rotation.x = guestSuitcase.visible ? 0.12 : Math.sin(state.guestWalkPhase) * 0.4;
+          return false;
+        };
+
+        if (state.deliveryPhase === 'door_open') {
+          if (Math.abs(state.doorAngle - (-1.45)) < 0.12) {
+            state.deliveryPhase = 'guest_walk_to_panel';
+            guestCard.visible = true;
+          }
+        } else if (state.deliveryPhase === 'guest_walk_to_panel') {
+          // 1) El huésped sale y se detiene primero frente al panel frontal (TARJETA / PIN)
+          if (moveGuestToward(-0.14, 2.94, 1.05)) {
+            guestGroup.rotation.y = Math.PI; // Mirando de frente al panel táctil y lector RFID
+            leftLegPivot.rotation.x = 0;
+            rightLegPivot.rotation.x = 0;
+            rightArmPivot.rotation.x = 0;
+            state.deliveryPhase = 'guest_auth';
+            state.deliveryTimer = 0;
+          }
+        } else if (state.deliveryPhase === 'guest_auth') {
+          // 2) Acerca la tarjeta RFID al panel frontal para autenticar y abrir la tapa
+          state.deliveryTimer += dt;
+          leftArmPivot.rotation.x = -1.22;
+          if (state.deliveryTimer > 0.65 && !state.authGranted) {
+            grantAuth('RFID Huésped 505');
+            state.lidOpen = true;
+            syncUIState();
+          }
+          if (state.deliveryTimer > 1.35 && Math.abs(state.lidAngle - (-1.45)) < 0.15) {
+            guestCard.visible = false;
+            leftArmPivot.rotation.x = 0;
+            state.deliveryPhase = 'guest_walk_to_side';
+            state.deliveryTimer = 0;
+          }
+        } else if (state.deliveryPhase === 'guest_walk_to_side') {
+          // 3) Ya desbloqueado, rodea por el costado hasta quedar junto a la bodega
+          const wp = guestGroup.position.x < 0.48 ? { x: 0.58, z: 2.72 } : { x: 0.58, z: 1.92 };
+          if (moveGuestToward(wp.x, wp.z, 1.05) && guestGroup.position.z <= 1.98) {
+            guestGroup.rotation.y = -Math.PI / 2; // Mirando directo hacia la bodega
+            leftLegPivot.rotation.x = 0;
+            rightLegPivot.rotation.x = 0;
+            leftArmPivot.rotation.x = 0;
+            state.deliveryPhase = 'guest_grab';
+            state.deliveryTimer = 0;
+          }
+        } else if (state.deliveryPhase === 'guest_grab') {
+          state.deliveryTimer += dt;
+          rightArmPivot.rotation.x = -0.95; // Alcanza la maleta en la bodega
+          suitcaseGroup.position.y += (1.28 - suitcaseGroup.position.y) * Math.min(1, dt * 4.5);
+          if (state.deliveryTimer > 0.95) {
+            suitcaseGroup.visible = false;
+            state.luggageLoaded = false;
+            guestSuitcase.visible = true;
+            rightArmPivot.rotation.x = 0.12;
+            state.lidOpen = false;
+            state.authGranted = false;
+            state.deliveryPhase = 'guest_walk_back';
+            elState.textContent = 'Huésped retiró maleta';
+            updateScreenDisplay('ENTREGA COMPLETADA', 'Gracias por usar HotelBot', '#22c55e');
+            syncUIState();
+          }
+        } else if (state.deliveryPhase === 'guest_walk_back') {
+          const target = guestGroup.position.z < 3.10 ? { x: 0.42, z: 3.15 } : { x: 0, z: 4.35 };
+          if (moveGuestToward(target.x, target.z, 1.0) && guestGroup.position.z >= 4.25) {
+            leftLegPivot.rotation.x = 0;
+            rightLegPivot.rotation.x = 0;
+            leftArmPivot.rotation.x = 0;
+            rightArmPivot.rotation.x = 0;
+            state.deliveryPhase = 'door_close';
+          }
+        } else if (state.deliveryPhase === 'door_close') {
+          if (Math.abs(state.doorAngle) < 0.08) {
+            guestSuitcase.visible = false;
+            state.deliveryPhase = 'robot_return';
+            elState.textContent = 'Retornando a recepción';
+            updateScreenDisplay('RETORNANDO', 'Regresando a estación base', '#22c55e');
+          }
+        }
+      }
+
+      // 3C. Simulación de intento de robo y protocolo antirrobo de HotelBot
+      if (!state.estop && state.theftPhase !== 'idle') {
+        const moveIntruderToward = (tx, tz, speed) => {
+          const dx = tx - intruderGroup.position.x;
+          const dz = tz - intruderGroup.position.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < 0.04) return true;
+          const step = Math.min(dist, speed * dt);
+          intruderGroup.position.x += (dx / dist) * step;
+          intruderGroup.position.z += (dz / dist) * step;
+          intruderGroup.rotation.y = Math.atan2(dx, dz);
+          state.theftWalkPhase += dt * (speed * 9.0);
+          intrLeftLegPivot.rotation.x = Math.sin(state.theftWalkPhase) * 0.6;
+          intrRightLegPivot.rotation.x = -Math.sin(state.theftWalkPhase) * 0.6;
+          intrLeftArmPivot.rotation.x = -Math.sin(state.theftWalkPhase) * 0.45;
+          intrRightArmPivot.rotation.x = Math.sin(state.theftWalkPhase) * 0.45;
+          return false;
+        };
+
+        if (state.theftPhase === 'approach') {
+          if (moveIntruderToward(-0.56, robotRoot.position.z - 0.12, 1.15)) {
+            intruderGroup.rotation.y = Math.PI / 2; // Frente al costado del maletero
+            intrLeftLegPivot.rotation.x = 0;
+            intrRightLegPivot.rotation.x = 0;
+            state.theftPhase = 'pry';
+            state.theftTimer = 0;
+            state.theftAlarm = true;
+            elState.textContent = '¡INTENTO DE ROBO!';
+            updateScreenDisplay('¡ALERTA DE ROBO!', 'Cerradura bloqueada · Avisando Seguridad', '#ef4444');
+            showSecurityAlert(
+              '🚨 Intento de robo detectado',
+              'La cerradura electromecánica resiste el forcejeo, HotelBot bloquea motores, activa alarma visual y notifica a Recepción y Seguridad.',
+              'error'
+            );
+          }
+        } else if (state.theftPhase === 'pry') {
+          state.theftTimer += dt;
+          // Forcejeo con ambos brazos intentando levantar la tapa bloqueada
+          const force = Math.sin(elapsed * 22) * 0.25;
+          intrLeftArmPivot.rotation.x = -1.1 + force;
+          intrRightArmPivot.rotation.x = -1.1 - force;
+          if (state.theftTimer > 2.2) {
+            state.theftPhase = 'flee';
+            state.theftTimer = 0;
+          }
+        } else if (state.theftPhase === 'flee') {
+          // El intruso huye al activarse la alarma y el aviso a seguridad
+          if (moveIntruderToward(-1.15, -2.85, 2.35)) {
+            intruderGroup.visible = false;
+            state.theftPhase = 'cooldown';
+            state.theftTimer = 0;
+            elState.textContent = 'Equipaje a salvo';
+            updateScreenDisplay('EQUIPAJE PROTEGIDO', 'Incidente registrado · Seguridad en camino', '#f59e0b');
+            showSecurityAlert(
+              'Equipaje protegido (Sin apertura)',
+              'El intruso se retiró. La maleta permanece intacta y el evento quedó registrado en la bitácora de recepción.',
+              'success'
+            );
+          }
+        } else if (state.theftPhase === 'cooldown') {
+          state.theftTimer += dt;
+          if (state.theftTimer > 2.0) {
+            state.theftAlarm = false;
+            state.theftPhase = 'idle';
+            syncUIState();
+          }
+        }
+      }
+
+      // 4. Animación suave de tapa motorizada y secuencia Cargar/Retirar Maleta
+      const targetLidAngle = state.lidOpen ? -1.45 : 0;
+      if (!state.estop) {
+        state.lidAngle += (targetLidAngle - state.lidAngle) * Math.min(1, dt * 6.5);
+        // Pequeña vibración física si el intruso intenta forzar la tapa cerrada
+        const pryJitter = state.theftPhase === 'pry' ? -Math.abs(Math.sin(elapsed * 28)) * 0.04 : 0;
+        lidPivot.rotation.x = state.lidAngle + pryJitter;
+      }
+
+      if (!state.estop && state.luggagePhase !== 'idle') {
+        const yInside = 0.635;
+        const yHover = 1.55;
+
+        if (state.luggagePhase === 'loading_open') {
+          if (Math.abs(state.lidAngle - (-1.45)) < 0.08) {
+            suitcaseGroup.visible = true;
+            state.luggageY = yHover;
+            suitcaseGroup.position.y = state.luggageY;
+            state.luggagePhase = 'loading_drop';
+          }
+        } else if (state.luggagePhase === 'loading_drop') {
+          state.luggageY += (yInside - state.luggageY) * Math.min(1, dt * 4.2);
+          suitcaseGroup.position.y = state.luggageY;
+          if (Math.abs(state.luggageY - yInside) < 0.012) {
+            state.luggageY = yInside;
+            suitcaseGroup.position.y = yInside;
+            state.luggageLoaded = true;
+            state.lidOpen = false;
+            state.luggagePhase = 'loading_close';
+            syncUIState();
+          }
+        } else if (state.luggagePhase === 'loading_close') {
+          if (Math.abs(state.lidAngle) < 0.04) {
+            state.luggagePhase = 'idle';
+            state.authGranted = false; // Re-bloqueo automático al cerrar
+            syncUIState();
+          }
+        } else if (state.luggagePhase === 'unloading_open') {
+          if (Math.abs(state.lidAngle - (-1.45)) < 0.08) {
+            state.luggagePhase = 'unloading_lift';
+          }
+        } else if (state.luggagePhase === 'unloading_lift') {
+          state.luggageY += (yHover - state.luggageY) * Math.min(1, dt * 4.2);
+          suitcaseGroup.position.y = state.luggageY;
+          if (Math.abs(state.luggageY - yHover) < 0.03) {
+            suitcaseGroup.visible = false;
+            state.luggageLoaded = false;
+            state.lidOpen = false;
+            state.luggagePhase = 'unloading_close';
+            syncUIState();
+          }
+        } else if (state.luggagePhase === 'unloading_close') {
+          if (Math.abs(state.lidAngle) < 0.04) {
+            state.luggagePhase = 'idle';
+            state.authGranted = false; // Re-bloqueo automático al cerrar
+            syncUIState();
+          }
+        }
+      }
+
+      // 5. Animación suave de Vista Explotada
+      state.explodeCurrent += (state.explodeTarget - state.explodeCurrent) * Math.min(1, dt * 7);
+      PARTS_DATA.forEach((p) => {
+        const g = partGroups[p.id];
+        g.position.copy(p.explodeOffset).multiplyScalar(state.explodeCurrent);
+      });
+
+      // 6. Animación de cámara rápida
+      if (camAnim) {
+        camAnim.t += dt * 2.2;
+        const ease = 1 - Math.pow(1 - Math.min(camAnim.t, 1), 3);
+        camera.position.lerpVectors(camAnim.startPos, camAnim.endPos, ease);
+        controls.target.lerpVectors(camAnim.startTarget, camAnim.endTarget, ease);
+        if (camAnim.t >= 1) camAnim = null;
+      }
+
+      controls.update();
+
+      // 7. Actualizar telemetría
+      elSpeed.textContent = `${state.speed.toFixed(2)} m/s`;
+      elBattery.textContent = `${Math.round(state.battery)}%`;
+
+      // 8. Proyectar pines 1–12 de 3D a 2D
+      if (state.showLabels) {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        PARTS_DATA.forEach((p) => {
+          const g = partGroups[p.id];
+          projVec.copy(p.labelLocal);
+          g.localToWorld(projVec);
+          projVec.project(camera);
+
+          const pin = pinElements[p.id];
+          if (projVec.z > 1) {
+            pin.style.display = 'none';
+          } else {
+            pin.style.display = 'flex';
+            pin.style.left = `${(projVec.x * 0.5 + 0.5) * w}px`;
+            pin.style.top = `${(-projVec.y * 0.5 + 0.5) * h}px`;
+          }
+        });
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    // Responsividad
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Iniciar al cargar la ventana
+    window.onload = () => {
+      syncUIState();
+      animate();
+    };
+  </script>
+</body>
+</html>
